@@ -1,11 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useAuth } from '../../contexts/AuthContext';
 import { getSupabaseClient, isSupabaseConfigured } from '../../lib/supabase';
-import { colors, spacing, fontSize, borderRadius } from '../../lib/theme';
+import { colors, spacing, fontSize, borderRadius, shadows } from '../../lib/theme';
 
 interface OverviewData {
   totalCalls: number;
@@ -21,10 +21,11 @@ interface UserProfile {
 
 export default function HomeScreen() {
   const { user, logout } = useAuth();
+  const [refreshing, setRefreshing] = useState(false);
   const [overview, setOverview] = useState<OverviewData>({
-    totalCalls: 4,
+    totalCalls: 0,
     missedCalls: 0,
-    voicemails: 2,
+    voicemails: 0,
     contacts: 0,
   });
   const [userProfile, setUserProfile] = useState<UserProfile>({
@@ -39,28 +40,29 @@ export default function HomeScreen() {
     }
   }, [user]);
 
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await Promise.all([fetchOverviewData(), fetchUserProfile()]);
+    setRefreshing(false);
+  };
+
   const fetchOverviewData = async () => {
     const supabase = getSupabaseClient();
     if (!supabase || !user) return;
-    
     try {
       const { data: calls } = await supabase
         .from('call_history')
         .select('*')
         .eq('user_id', user.id);
-      
       const { data: voicemails } = await supabase
         .from('voicemails')
         .select('*')
         .eq('user_id', user.id);
-      
       const { data: profiles } = await supabase
         .from('profiles')
         .select('id')
         .eq('user_id', user.id);
-
       const missedCalls = calls?.filter(c => c.status === 'missed')?.length || 0;
-      
       setOverview({
         totalCalls: calls?.length || 0,
         missedCalls,
@@ -75,7 +77,6 @@ export default function HomeScreen() {
   const fetchUserProfile = async () => {
     const supabase = getSupabaseClient();
     if (!supabase || !user) return;
-    
     try {
       const { data } = await supabase
         .from('phone_numbers')
@@ -83,7 +84,6 @@ export default function HomeScreen() {
         .eq('user_id', user.id)
         .eq('is_primary', true)
         .single();
-      
       if (data) {
         setUserProfile({
           businessNumber: data.phone_number || '+44 20 3949 6866',
@@ -101,6 +101,7 @@ export default function HomeScreen() {
   };
 
   const getInitials = (email: string) => {
+    if (!email) return 'U';
     const parts = email.split('@')[0].split('.');
     if (parts.length >= 2) {
       return (parts[0][0] + parts[1][0]).toUpperCase();
@@ -108,16 +109,23 @@ export default function HomeScreen() {
     return email.substring(0, 2).toUpperCase();
   };
 
+  const overviewCards = [
+    { label: 'Total Calls', value: overview.totalCalls, icon: 'call', color: colors.primary, bg: colors.primaryLight },
+    { label: 'Missed', value: overview.missedCalls, icon: 'call', color: colors.error, bg: colors.errorLight },
+    { label: 'Voicemails', value: overview.voicemails, icon: 'recording', color: colors.info, bg: colors.infoLight },
+    { label: 'Contacts', value: overview.contacts, icon: 'people', color: colors.primary, bg: colors.primaryLight },
+  ];
+
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       <View style={styles.header}>
         <View style={styles.headerLeft}>
           <View style={styles.avatar}>
-            <Text style={styles.avatarText}>{getInitials(user?.email || 'AD')}</Text>
+            <Text style={styles.avatarText}>{getInitials(user?.email || '')}</Text>
           </View>
           <View style={styles.headerInfo}>
-            <Text style={styles.email}>{user?.email || 'admin@gmail.com'}</Text>
             <Text style={styles.greeting}>Welcome back</Text>
+            <Text style={styles.email} numberOfLines={1}>{user?.email || 'User'}</Text>
           </View>
         </View>
         <TouchableOpacity onPress={handleLogout} style={styles.logoutButton}>
@@ -125,63 +133,58 @@ export default function HomeScreen() {
         </TouchableOpacity>
       </View>
 
-      <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
-        <View style={styles.phoneSection}>
-          <View style={styles.phoneIconContainer}>
-            <Ionicons name="call" size={32} color={colors.primary} />
+      <ScrollView
+        style={styles.content}
+        showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
+      >
+        <View style={styles.phoneCard}>
+          <View style={styles.phoneIconWrapper}>
+            <Ionicons name="call" size={28} color={colors.primary} />
           </View>
-          <Text style={styles.businessLabel}>YOUR BUSINESS NUMBER</Text>
+          <Text style={styles.phoneLabel}>YOUR BUSINESS NUMBER</Text>
           <Text style={styles.phoneNumber}>{userProfile.businessNumber}</Text>
-          
-          <View style={styles.actionButtons}>
-            <TouchableOpacity style={styles.makeCallButton}>
+          <View style={styles.phoneActions}>
+            <TouchableOpacity style={styles.makeCallBtn} onPress={() => router.push('/(tabs)/dialpad')}>
               <Ionicons name="call" size={18} color={colors.white} />
               <Text style={styles.makeCallText}>Make Call</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.contactsButton} onPress={() => router.push('/(tabs)/contacts')}>
+            <TouchableOpacity style={styles.contactsBtn} onPress={() => router.push('/(tabs)/contacts')}>
               <Ionicons name="people-outline" size={18} color={colors.text} />
-              <Text style={styles.contactsButtonText}>Contacts</Text>
+              <Text style={styles.contactsBtnText}>Contacts</Text>
             </TouchableOpacity>
           </View>
         </View>
 
         <Text style={styles.sectionTitle}>OVERVIEW</Text>
-        
         <View style={styles.overviewGrid}>
-          <View style={styles.overviewCard}>
-            <View style={[styles.overviewIcon, { backgroundColor: '#E8F5E9' }]}>
-              <Ionicons name="call" size={20} color={colors.primary} />
-            </View>
-            <Text style={styles.overviewNumber}>{overview.totalCalls}</Text>
-            <Text style={styles.overviewLabel}>Total Calls</Text>
-          </View>
-          
-          <View style={styles.overviewCard}>
-            <View style={[styles.overviewIcon, { backgroundColor: '#FFEBEE' }]}>
-              <Ionicons name="call" size={20} color="#EF4444" />
-              <View style={styles.missedBadge}>
-                <Ionicons name="close" size={10} color="#EF4444" />
+          {overviewCards.map((card, index) => (
+            <TouchableOpacity key={index} style={styles.overviewCard}>
+              <View style={[styles.overviewIcon, { backgroundColor: card.bg }]}>
+                <Ionicons name={card.icon as any} size={20} color={card.color} />
               </View>
+              <Text style={styles.overviewValue}>{card.value}</Text>
+              <Text style={styles.overviewLabel}>{card.label}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+
+        <Text style={styles.sectionTitle}>QUICK ACTIONS</Text>
+        <View style={styles.quickActions}>
+          <TouchableOpacity style={styles.quickAction} onPress={() => router.push('/(tabs)/activity')}>
+            <View style={[styles.quickActionIcon, { backgroundColor: colors.infoLight }]}>
+              <Ionicons name="time" size={22} color={colors.info} />
             </View>
-            <Text style={styles.overviewNumber}>{overview.missedCalls}</Text>
-            <Text style={styles.overviewLabel}>Missed Calls</Text>
-          </View>
-          
-          <View style={styles.overviewCard}>
-            <View style={[styles.overviewIcon, { backgroundColor: '#E3F2FD' }]}>
-              <Ionicons name="recording" size={20} color="#2196F3" />
+            <Text style={styles.quickActionText}>View Activity</Text>
+            <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.quickAction} onPress={() => router.push('/(tabs)/pbx')}>
+            <View style={[styles.quickActionIcon, { backgroundColor: colors.primaryLight }]}>
+              <Ionicons name="business" size={22} color={colors.primary} />
             </View>
-            <Text style={styles.overviewNumber}>{overview.voicemails}</Text>
-            <Text style={styles.overviewLabel}>Voicemails</Text>
-          </View>
-          
-          <View style={styles.overviewCard}>
-            <View style={[styles.overviewIcon, { backgroundColor: '#E8F5E9' }]}>
-              <Ionicons name="people" size={20} color={colors.primary} />
-            </View>
-            <Text style={styles.overviewNumber}>{overview.contacts}</Text>
-            <Text style={styles.overviewLabel}>Contacts</Text>
-          </View>
+            <Text style={styles.quickActionText}>PBX Settings</Text>
+            <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+          </TouchableOpacity>
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -191,7 +194,7 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F5F7FA',
+    backgroundColor: colors.background,
   },
   header: {
     flexDirection: 'row',
@@ -199,103 +202,113 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
-    backgroundColor: colors.white,
+    backgroundColor: colors.surface,
   },
   headerLeft: {
     flexDirection: 'row',
     alignItems: 'center',
+    flex: 1,
   },
   avatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: '#E8F5E9',
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: colors.primary,
     justifyContent: 'center',
     alignItems: 'center',
-    marginRight: spacing.sm,
+    marginRight: spacing.md,
   },
   avatarText: {
-    fontSize: fontSize.sm,
+    fontSize: fontSize.base,
     fontWeight: '600',
-    color: colors.primary,
+    color: colors.white,
   },
   headerInfo: {
-    justifyContent: 'center',
+    flex: 1,
+  },
+  greeting: {
+    fontSize: fontSize.xs,
+    color: colors.textSecondary,
   },
   email: {
     fontSize: fontSize.base,
     fontWeight: '600',
     color: colors.text,
   },
-  greeting: {
-    fontSize: fontSize.xs,
-    color: colors.textSecondary,
-  },
   logoutButton: {
-    padding: spacing.sm,
+    width: 40,
+    height: 40,
+    borderRadius: borderRadius.full,
+    backgroundColor: colors.gray[100],
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   content: {
     flex: 1,
     padding: spacing.lg,
   },
-  phoneSection: {
-    backgroundColor: colors.white,
-    borderRadius: borderRadius.xl,
-    padding: spacing.xl,
+  phoneCard: {
+    backgroundColor: colors.surface,
+    borderRadius: borderRadius['2xl'],
+    padding: spacing['2xl'],
     alignItems: 'center',
-    marginBottom: spacing.lg,
+    marginBottom: spacing.xl,
+    ...shadows.md,
   },
-  phoneIconContainer: {
+  phoneIconWrapper: {
     width: 64,
     height: 64,
     borderRadius: 32,
-    backgroundColor: '#E8F5E9',
+    backgroundColor: colors.primaryLight,
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: spacing.md,
   },
-  businessLabel: {
+  phoneLabel: {
     fontSize: fontSize.xs,
     color: colors.textSecondary,
-    letterSpacing: 1,
+    letterSpacing: 1.5,
     marginBottom: spacing.xs,
+    fontWeight: '500',
   },
   phoneNumber: {
     fontSize: fontSize['2xl'],
-    fontWeight: '600',
+    fontWeight: '700',
     color: colors.text,
-    marginBottom: spacing.lg,
+    marginBottom: spacing.xl,
+    letterSpacing: 0.5,
   },
-  actionButtons: {
+  phoneActions: {
     flexDirection: 'row',
     gap: spacing.md,
   },
-  makeCallButton: {
+  makeCallBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: colors.primary,
-    paddingVertical: spacing.sm + 4,
-    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.xl,
     borderRadius: borderRadius.full,
-    gap: spacing.xs,
+    gap: spacing.sm,
+    ...shadows.sm,
   },
   makeCallText: {
     color: colors.white,
     fontWeight: '600',
     fontSize: fontSize.sm,
   },
-  contactsButton: {
+  contactsBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: colors.white,
-    paddingVertical: spacing.sm + 4,
-    paddingHorizontal: spacing.lg,
+    backgroundColor: colors.surface,
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.xl,
     borderRadius: borderRadius.full,
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderColor: colors.border,
-    gap: spacing.xs,
+    gap: spacing.sm,
   },
-  contactsButtonText: {
+  contactsBtnText: {
     color: colors.text,
     fontWeight: '600',
     fontSize: fontSize.sm,
@@ -311,34 +324,57 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: spacing.md,
+    marginBottom: spacing.xl,
   },
   overviewCard: {
-    width: '47%',
-    backgroundColor: colors.white,
-    borderRadius: borderRadius.lg,
+    width: '47.5%',
+    backgroundColor: colors.surface,
+    borderRadius: borderRadius.xl,
     padding: spacing.lg,
+    ...shadows.sm,
   },
   overviewIcon: {
     width: 40,
     height: 40,
-    borderRadius: 20,
+    borderRadius: borderRadius.lg,
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: spacing.sm,
   },
-  missedBadge: {
-    position: 'absolute',
-    top: -2,
-    right: -2,
-  },
-  overviewNumber: {
+  overviewValue: {
     fontSize: fontSize['2xl'],
     fontWeight: '700',
     color: colors.text,
     marginBottom: spacing.xs,
   },
   overviewLabel: {
-    fontSize: fontSize.xs,
+    fontSize: fontSize.sm,
     color: colors.textSecondary,
+  },
+  quickActions: {
+    gap: spacing.md,
+    marginBottom: spacing['3xl'],
+  },
+  quickAction: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+    borderRadius: borderRadius.xl,
+    padding: spacing.lg,
+    ...shadows.sm,
+  },
+  quickActionIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: borderRadius.lg,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: spacing.md,
+  },
+  quickActionText: {
+    flex: 1,
+    fontSize: fontSize.base,
+    fontWeight: '600',
+    color: colors.text,
   },
 });

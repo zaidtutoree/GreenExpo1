@@ -2,8 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, spacing, fontSize, borderRadius } from '../../lib/theme';
-import { getSupabaseClient, isSupabaseConfigured } from '../../lib/supabase';
+import { colors, spacing, fontSize, borderRadius, shadows } from '../../lib/theme';
+import { getSupabaseClient } from '../../lib/supabase';
 import { useAuth } from '../../contexts/AuthContext';
 
 type TabType = 'history' | 'voicemail' | 'recordings';
@@ -44,8 +44,33 @@ export default function ActivityScreen() {
   const [recordings, setRecordings] = useState<Recording[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const formatDuration = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toString().padStart(2, '0')}`;
-  const tabs = [{ key: 'history' as TabType, label: 'History' }, { key: 'voicemail' as TabType, label: 'Voicemail' }, { key: 'recordings' as TabType, label: 'Recordings' }];
+  const formatDuration = (s: number) => {
+    if (!s || s === 0) return '0:00';
+    return `${Math.floor(s / 60)}:${(s % 60).toString().padStart(2, '0')}`;
+  };
+
+  const formatTime = (dateStr: string) => {
+    const date = new Date(dateStr);
+    const now = new Date();
+    const diff = now.getTime() - date.getTime();
+    const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+    
+    if (days === 0) {
+      return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    } else if (days === 1) {
+      return 'Yesterday';
+    } else if (days < 7) {
+      return date.toLocaleDateString([], { weekday: 'short' });
+    } else {
+      return date.toLocaleDateString([], { month: 'short', day: 'numeric' });
+    }
+  };
+
+  const tabs = [
+    { key: 'history' as TabType, label: 'Calls', icon: 'call-outline' },
+    { key: 'voicemail' as TabType, label: 'Voicemail', icon: 'mail-outline' },
+    { key: 'recordings' as TabType, label: 'Recordings', icon: 'mic-outline' },
+  ];
 
   useEffect(() => {
     if (user) {
@@ -62,17 +87,13 @@ export default function ActivityScreen() {
   const fetchHistory = async () => {
     const supabase = getSupabaseClient();
     if (!supabase || !user) return;
-
     try {
       const { data, error } = await supabase
         .from('call_history')
         .select('*')
         .eq('user_id', user.id)
         .order('created_at', { ascending: false });
-
-      if (!error && data) {
-        setHistory(data);
-      }
+      if (!error && data) setHistory(data);
     } catch (error) {
       console.log('Error fetching call history:', error);
     }
@@ -81,17 +102,13 @@ export default function ActivityScreen() {
   const fetchVoicemails = async () => {
     const supabase = getSupabaseClient();
     if (!supabase || !user) return;
-
     try {
       const { data, error } = await supabase
         .from('voicemails')
         .select('*')
         .eq('user_id', user.id)
         .order('created_at', { ascending: false });
-
-      if (!error && data) {
-        setVoicemails(data);
-      }
+      if (!error && data) setVoicemails(data);
     } catch (error) {
       console.log('Error fetching voicemails:', error);
     }
@@ -100,98 +117,176 @@ export default function ActivityScreen() {
   const fetchRecordings = async () => {
     const supabase = getSupabaseClient();
     if (!supabase || !user) return;
-
     try {
       const { data, error } = await supabase
         .from('call_recordings')
         .select('*')
         .eq('user_id', user.id)
         .order('created_at', { ascending: false });
-
-      if (!error && data) {
-        setRecordings(data);
-      }
+      if (!error && data) setRecordings(data);
     } catch (error) {
       console.log('Error fetching recordings:', error);
     }
   };
 
+  const getCallTypeLabel = (item: CallHistory) => {
+    if (item.status === 'missed') return 'Missed Call';
+    return item.direction === 'inbound' ? 'Incoming Call' : 'Outgoing Call';
+  };
+
+  const getCallIcon = (item: CallHistory) => {
+    if (item.status === 'missed') return 'call-outline';
+    return item.direction === 'inbound' ? 'arrow-down-outline' : 'arrow-up-outline';
+  };
+
+  const renderCallItem = ({ item }: { item: CallHistory }) => (
+    <TouchableOpacity style={styles.card}>
+      <View style={[styles.iconWrapper, item.status === 'missed' ? styles.iconMissed : styles.iconSuccess]}>
+        <Ionicons 
+          name={getCallIcon(item)} 
+          size={18} 
+          color={item.status === 'missed' ? colors.error : colors.primary} 
+        />
+      </View>
+      <View style={styles.cardContent}>
+        <View style={styles.cardHeader}>
+          <Text style={styles.cardTitle} numberOfLines={1}>
+            {item.caller_name || item.caller_number || 'Unknown Caller'}
+          </Text>
+          <Text style={styles.cardTime}>{formatTime(item.created_at)}</Text>
+        </View>
+        <View style={styles.cardMeta}>
+          <Text style={[styles.cardSubtitle, item.status === 'missed' && styles.missedText]}>
+            {getCallTypeLabel(item)}
+          </Text>
+          {item.duration > 0 && (
+            <Text style={styles.cardDuration}>{formatDuration(item.duration)}</Text>
+          )}
+        </View>
+      </View>
+      <TouchableOpacity style={styles.callbackBtn}>
+        <Ionicons name="call" size={18} color={colors.primary} />
+      </TouchableOpacity>
+    </TouchableOpacity>
+  );
+
+  const renderVoicemailItem = ({ item }: { item: Voicemail }) => (
+    <TouchableOpacity style={styles.card}>
+      <View style={[styles.iconWrapper, !item.is_read ? styles.iconPrimary : styles.iconMuted]}>
+        <Ionicons name="mail" size={18} color={!item.is_read ? colors.white : colors.textSecondary} />
+      </View>
+      <View style={styles.cardContent}>
+        <View style={styles.cardHeader}>
+          <Text style={[styles.cardTitle, !item.is_read && styles.unreadTitle]} numberOfLines={1}>
+            {item.caller_name || item.caller_number || 'Unknown Caller'}
+          </Text>
+          <Text style={styles.cardTime}>{formatTime(item.created_at)}</Text>
+        </View>
+        <View style={styles.cardMeta}>
+          <Text style={styles.cardSubtitle}>
+            {!item.is_read ? 'New voicemail' : 'Voicemail'}
+          </Text>
+          <Text style={styles.cardDuration}>{formatDuration(item.duration)}</Text>
+        </View>
+      </View>
+      <TouchableOpacity style={styles.playBtn}>
+        <Ionicons name="play-circle" size={32} color={colors.primary} />
+      </TouchableOpacity>
+    </TouchableOpacity>
+  );
+
+  const renderRecordingItem = ({ item }: { item: Recording }) => (
+    <TouchableOpacity style={styles.card}>
+      <View style={[styles.iconWrapper, styles.iconInfo]}>
+        <Ionicons name="mic" size={18} color={colors.info} />
+      </View>
+      <View style={styles.cardContent}>
+        <View style={styles.cardHeader}>
+          <Text style={styles.cardTitle} numberOfLines={1}>
+            {item.caller_name || item.caller_number || 'Recording'}
+          </Text>
+          <Text style={styles.cardTime}>{formatTime(item.created_at)}</Text>
+        </View>
+        <View style={styles.cardMeta}>
+          <Text style={styles.cardSubtitle}>Call Recording</Text>
+          <Text style={styles.cardDuration}>{formatDuration(item.duration)}</Text>
+        </View>
+      </View>
+      <TouchableOpacity style={styles.playBtn}>
+        <Ionicons name="play-circle" size={32} color={colors.info} />
+      </TouchableOpacity>
+    </TouchableOpacity>
+  );
+
+  const renderEmpty = (icon: string, text: string) => (
+    <View style={styles.emptyContainer}>
+      <View style={styles.emptyIconWrapper}>
+        <Ionicons name={icon as any} size={48} color={colors.textMuted} />
+      </View>
+      <Text style={styles.emptyTitle}>{text}</Text>
+      <Text style={styles.emptySubtitle}>Your activity will appear here</Text>
+    </View>
+  );
+
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      <View style={styles.header}><Text style={styles.headerTitle}>Activity</Text></View>
-      <View style={styles.tabsContainer}>
-        {tabs.map(tab => (
-          <TouchableOpacity key={tab.key} style={[styles.tab, activeTab === tab.key && styles.activeTab]} onPress={() => setActiveTab(tab.key)}>
-            <Text style={[styles.tabText, activeTab === tab.key && styles.activeTabText]}>{tab.label}</Text>
-          </TouchableOpacity>
-        ))}
+      <View style={styles.header}>
+        <Text style={styles.headerTitle}>Activity</Text>
       </View>
+
+      <View style={styles.tabsWrapper}>
+        <View style={styles.tabsContainer}>
+          {tabs.map(tab => (
+            <TouchableOpacity
+              key={tab.key}
+              style={[styles.tab, activeTab === tab.key && styles.activeTab]}
+              onPress={() => setActiveTab(tab.key)}
+            >
+              <Ionicons 
+                name={tab.icon as any} 
+                size={16} 
+                color={activeTab === tab.key ? colors.white : colors.textSecondary} 
+              />
+              <Text style={[styles.tabText, activeTab === tab.key && styles.activeTabText]}>
+                {tab.label}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      </View>
+
       {loading ? (
-        <View style={styles.emptyContainer}><ActivityIndicator size="large" color={colors.primary} /></View>
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator size="large" color={colors.primary} />
+        </View>
       ) : activeTab === 'history' ? (
-        history.length === 0 ? (
-          <View style={styles.emptyContainer}><Ionicons name="call-outline" size={64} color={colors.textMuted} /><Text style={styles.emptyText}>No call history</Text></View>
-        ) : (
+        history.length === 0 ? renderEmpty('call-outline', 'No call history') : (
           <FlatList
             data={history}
             keyExtractor={item => item.id}
-            renderItem={({ item }) => (
-              <TouchableOpacity style={styles.listItem}>
-                <View style={[styles.iconContainer, item.status === 'missed' && styles.iconMissed]}>
-                  <Ionicons name={item.direction === 'inbound' ? 'call-outline' : 'arrow-forward-outline'} size={20} color={item.status === 'missed' ? colors.error : colors.primary} />
-                </View>
-                <View style={styles.itemInfo}>
-                  <Text style={styles.itemName}>{item.caller_name || item.caller_number}</Text>
-                  <Text style={styles.itemSubtext}>{item.direction === 'inbound' ? 'Incoming' : 'Outgoing'}</Text>
-                </View>
-                {item.duration > 0 && <Text style={styles.duration}>{formatDuration(item.duration)}</Text>}
-              </TouchableOpacity>
-            )}
+            renderItem={renderCallItem}
             contentContainerStyle={styles.listContent}
+            showsVerticalScrollIndicator={false}
           />
         )
       ) : activeTab === 'voicemail' ? (
-        voicemails.length === 0 ? (
-          <View style={styles.emptyContainer}><Ionicons name="voicemail" size={64} color={colors.textMuted} /><Text style={styles.emptyText}>No voicemails</Text></View>
-        ) : (
+        voicemails.length === 0 ? renderEmpty('mail-outline', 'No voicemails') : (
           <FlatList
             data={voicemails}
             keyExtractor={item => item.id}
-            renderItem={({ item }) => (
-              <TouchableOpacity style={styles.listItem}>
-                <View style={[styles.iconContainer, !item.is_read && styles.iconUnread]}>
-                  <Ionicons name="voicemail" size={20} color={!item.is_read ? colors.white : colors.primary} />
-                </View>
-                <View style={styles.itemInfo}>
-                  <Text style={[styles.itemName, !item.is_read && styles.unreadText]}>{item.caller_name || item.caller_number}</Text>
-                  <Text style={styles.itemSubtext}>{formatDuration(item.duration)}</Text>
-                </View>
-                <TouchableOpacity><Ionicons name="play" size={20} color={colors.primary} /></TouchableOpacity>
-              </TouchableOpacity>
-            )}
+            renderItem={renderVoicemailItem}
             contentContainerStyle={styles.listContent}
+            showsVerticalScrollIndicator={false}
           />
         )
       ) : (
-        recordings.length === 0 ? (
-          <View style={styles.emptyContainer}><Ionicons name="mic-outline" size={64} color={colors.textMuted} /><Text style={styles.emptyText}>No recordings yet</Text></View>
-        ) : (
+        recordings.length === 0 ? renderEmpty('mic-outline', 'No recordings') : (
           <FlatList
             data={recordings}
             keyExtractor={item => item.id}
-            renderItem={({ item }) => (
-              <TouchableOpacity style={styles.listItem}>
-                <View style={styles.iconContainer}>
-                  <Ionicons name="mic" size={20} color={colors.primary} />
-                </View>
-                <View style={styles.itemInfo}>
-                  <Text style={styles.itemName}>{item.caller_name || item.caller_number}</Text>
-                  <Text style={styles.itemSubtext}>{formatDuration(item.duration)}</Text>
-                </View>
-                <TouchableOpacity><Ionicons name="play" size={20} color={colors.primary} /></TouchableOpacity>
-              </TouchableOpacity>
-            )}
+            renderItem={renderRecordingItem}
             contentContainerStyle={styles.listContent}
+            showsVerticalScrollIndicator={false}
           />
         )
       )}
@@ -200,24 +295,170 @@ export default function ActivityScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
-  header: { paddingHorizontal: spacing.lg, paddingVertical: spacing.md, borderBottomWidth: 1, borderBottomColor: colors.border },
-  headerTitle: { fontSize: fontSize.xl, fontWeight: '600', color: colors.text },
-  tabsContainer: { flexDirection: 'row', paddingHorizontal: spacing.lg, paddingVertical: spacing.md, gap: spacing.sm },
-  tab: { flex: 1, paddingVertical: spacing.sm, alignItems: 'center', borderRadius: borderRadius.lg, backgroundColor: colors.surface },
-  activeTab: { backgroundColor: colors.primary },
-  tabText: { fontSize: fontSize.sm, fontWeight: '500', color: colors.textSecondary },
-  activeTabText: { color: colors.white },
-  listContent: { paddingHorizontal: spacing.lg },
-  listItem: { flexDirection: 'row', alignItems: 'center', paddingVertical: spacing.md, borderBottomWidth: 1, borderBottomColor: colors.border },
-  iconContainer: { width: 40, height: 40, borderRadius: borderRadius.full, backgroundColor: `${colors.primary}15`, justifyContent: 'center', alignItems: 'center' },
-  iconMissed: { backgroundColor: `${colors.error}15` },
-  iconUnread: { backgroundColor: colors.primary },
-  itemInfo: { flex: 1, marginLeft: spacing.md },
-  itemName: { fontSize: fontSize.base, fontWeight: '500', color: colors.text },
-  unreadText: { fontWeight: '600' },
-  itemSubtext: { fontSize: fontSize.sm, color: colors.textSecondary, marginTop: 2 },
-  duration: { fontSize: fontSize.sm, color: colors.textSecondary },
-  emptyContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  emptyText: { fontSize: fontSize.lg, color: colors.textSecondary, marginTop: spacing.md },
+  container: {
+    flex: 1,
+    backgroundColor: colors.background,
+  },
+  header: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.lg,
+    backgroundColor: colors.surface,
+  },
+  headerTitle: {
+    fontSize: fontSize['3xl'],
+    fontWeight: '700',
+    color: colors.text,
+  },
+  tabsWrapper: {
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    backgroundColor: colors.surface,
+  },
+  tabsContainer: {
+    flexDirection: 'row',
+    backgroundColor: colors.gray[100],
+    borderRadius: borderRadius.lg,
+    padding: spacing.xs,
+  },
+  tab: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: spacing.sm + 2,
+    borderRadius: borderRadius.md,
+    gap: spacing.xs,
+  },
+  activeTab: {
+    backgroundColor: colors.primary,
+    ...shadows.sm,
+  },
+  tabText: {
+    fontSize: fontSize.sm,
+    fontWeight: '600',
+    color: colors.textSecondary,
+  },
+  activeTabText: {
+    color: colors.white,
+  },
+  listContent: {
+    padding: spacing.lg,
+    gap: spacing.md,
+  },
+  card: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+    borderRadius: borderRadius.xl,
+    padding: spacing.lg,
+    ...shadows.sm,
+  },
+  iconWrapper: {
+    width: 44,
+    height: 44,
+    borderRadius: borderRadius.lg,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  iconSuccess: {
+    backgroundColor: colors.primaryLight,
+  },
+  iconMissed: {
+    backgroundColor: colors.errorLight,
+  },
+  iconPrimary: {
+    backgroundColor: colors.primary,
+  },
+  iconMuted: {
+    backgroundColor: colors.gray[200],
+  },
+  iconInfo: {
+    backgroundColor: colors.infoLight,
+  },
+  cardContent: {
+    flex: 1,
+    marginLeft: spacing.md,
+  },
+  cardHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: spacing.xs,
+  },
+  cardTitle: {
+    fontSize: fontSize.base,
+    fontWeight: '600',
+    color: colors.text,
+    flex: 1,
+    marginRight: spacing.sm,
+  },
+  unreadTitle: {
+    fontWeight: '700',
+  },
+  cardTime: {
+    fontSize: fontSize.xs,
+    color: colors.textMuted,
+  },
+  cardMeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  cardSubtitle: {
+    fontSize: fontSize.sm,
+    color: colors.textSecondary,
+  },
+  missedText: {
+    color: colors.error,
+  },
+  cardDuration: {
+    fontSize: fontSize.xs,
+    color: colors.textMuted,
+    backgroundColor: colors.gray[100],
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 2,
+    borderRadius: borderRadius.sm,
+  },
+  callbackBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: borderRadius.full,
+    backgroundColor: colors.primaryLight,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  playBtn: {
+    padding: spacing.xs,
+  },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  emptyContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: spacing['3xl'],
+  },
+  emptyIconWrapper: {
+    width: 100,
+    height: 100,
+    borderRadius: borderRadius.full,
+    backgroundColor: colors.gray[100],
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: spacing.xl,
+  },
+  emptyTitle: {
+    fontSize: fontSize.lg,
+    fontWeight: '600',
+    color: colors.text,
+    marginBottom: spacing.xs,
+  },
+  emptySubtitle: {
+    fontSize: fontSize.sm,
+    color: colors.textSecondary,
+  },
 });

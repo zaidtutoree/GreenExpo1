@@ -1,7 +1,7 @@
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { colors } from '../../lib/theme';
-import { View, StyleSheet } from 'react-native';
+import { colors, borderRadius } from '../../lib/theme';
+import { View, StyleSheet, Platform } from 'react-native';
 
 export default function TabLayout() {
   return (
@@ -11,16 +11,17 @@ export default function TabLayout() {
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.textMuted,
         tabBarStyle: {
-          backgroundColor: colors.background,
+          backgroundColor: colors.surface,
           borderTopColor: colors.border,
           borderTopWidth: 1,
           paddingTop: 8,
-          paddingBottom: 24,
-          height: 80,
+          paddingBottom: Platform.OS === 'ios' ? 28 : 12,
+          height: Platform.OS === 'ios' ? 88 : 68,
         },
         tabBarLabelStyle: {
           fontSize: 11,
           fontWeight: '500',
+          marginTop: 2,
         },
       }}
     >
@@ -40,7 +41,9 @@ export default function TabLayout() {
         options={{
           title: 'Keypad',
           tabBarIcon: ({ focused, color }) => (
-            <Ionicons name={focused ? 'keypad' : 'keypad-outline'} size={22} color={color} />
+            <View style={focused ? styles.activeIconContainer : undefined}>
+              <Ionicons name={focused ? 'keypad' : 'keypad-outline'} size={22} color={color} />
+            </View>
           ),
         }}
       />
@@ -49,7 +52,9 @@ export default function TabLayout() {
         options={{
           title: 'Contacts',
           tabBarIcon: ({ focused, color }) => (
-            <Ionicons name={focused ? 'people' : 'people-outline'} size={22} color={color} />
+            <View style={focused ? styles.activeIconContainer : undefined}>
+              <Ionicons name={focused ? 'people' : 'people-outline'} size={22} color={color} />
+            </View>
           ),
         }}
       />
@@ -58,7 +63,9 @@ export default function TabLayout() {
         options={{
           title: 'Activity',
           tabBarIcon: ({ focused, color }) => (
-            <Ionicons name={focused ? 'time' : 'time-outline'} size={22} color={color} />
+            <View style={focused ? styles.activeIconContainer : undefined}>
+              <Ionicons name={focused ? 'time' : 'time-outline'} size={22} color={color} />
+            </View>
           ),
         }}
       />
@@ -67,7 +74,9 @@ export default function TabLayout() {
         options={{
           title: 'PBX',
           tabBarIcon: ({ focused, color }) => (
-            <Ionicons name={focused ? 'grid' : 'grid-outline'} size={22} color={color} />
+            <View style={focused ? styles.activeIconContainer : undefined}>
+              <Ionicons name={focused ? 'grid' : 'grid-outline'} size={22} color={color} />
+            </View>
           ),
         }}
       />
@@ -83,8 +92,8 @@ export default function TabLayout() {
 
 const styles = StyleSheet.create({
   activeIconContainer: {
-    backgroundColor: '#E8F5E9',
-    borderRadius: 12,
+    backgroundColor: colors.primaryLight,
+    borderRadius: borderRadius.lg,
     padding: 6,
   },
 });
