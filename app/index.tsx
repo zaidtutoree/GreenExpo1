@@ -10,6 +10,8 @@ export default function LoginScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [emailFocused, setEmailFocused] = useState(false);
+  const [passwordFocused, setPasswordFocused] = useState(false);
 
   useEffect(() => {
     if (isAuthenticated) {
@@ -48,6 +50,7 @@ export default function LoginScreen() {
         style={styles.keyboardView}
       >
         <View style={styles.content}>
+          {/* Logo */}
           <View style={styles.logoContainer}>
             <Image
               source={require('../attached_assets/image_1765747330133.png')}
@@ -56,46 +59,85 @@ export default function LoginScreen() {
             />
           </View>
 
+          {/* Header Section */}
+          <View style={styles.headerSection}>
+            <Text style={styles.welcomeText}>Welcome back</Text>
+            <Text style={styles.subtitleText}>Sign in to continue</Text>
+          </View>
+
+          {/* Form Section */}
           <View style={styles.formContainer}>
             <View style={styles.form}>
-            <View style={styles.inputContainer}>
-              <Text style={styles.inputLabel}>Email</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="Enter your email"
-                placeholderTextColor={colors.textMuted}
-                value={email}
-                onChangeText={setEmail}
-                autoCapitalize="none"
-                keyboardType="email-address"
-              />
-            </View>
+              {/* Email Input */}
+              <View style={styles.inputContainer}>
+                <Text style={styles.inputLabel}>Email</Text>
+                <View style={[
+                  styles.inputWrapper,
+                  emailFocused && styles.inputWrapperFocused
+                ]}>
+                  <TextInput
+                    style={styles.input}
+                    placeholder="name@example.com"
+                    placeholderTextColor={colors.textMuted}
+                    value={email}
+                    onChangeText={setEmail}
+                    onFocus={() => setEmailFocused(true)}
+                    onBlur={() => setEmailFocused(false)}
+                    autoCapitalize="none"
+                    keyboardType="email-address"
+                    autoComplete="email"
+                  />
+                </View>
+              </View>
 
-            <View style={styles.inputContainer}>
-              <Text style={styles.inputLabel}>Password</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="Enter your password"
-                placeholderTextColor={colors.textMuted}
-                value={password}
-                onChangeText={setPassword}
-                secureTextEntry
-              />
-            </View>
+              {/* Password Input */}
+              <View style={styles.inputContainer}>
+                <View style={styles.labelRow}>
+                  <Text style={styles.inputLabel}>Password</Text>
+                  <TouchableOpacity>
+                    <Text style={styles.forgotText}>Forgot?</Text>
+                  </TouchableOpacity>
+                </View>
+                <View style={[
+                  styles.inputWrapper,
+                  passwordFocused && styles.inputWrapperFocused
+                ]}>
+                  <TextInput
+                    style={styles.input}
+                    placeholder="Enter your password"
+                    placeholderTextColor={colors.textMuted}
+                    value={password}
+                    onChangeText={setPassword}
+                    onFocus={() => setPasswordFocused(true)}
+                    onBlur={() => setPasswordFocused(false)}
+                    secureTextEntry
+                    autoComplete="password"
+                  />
+                </View>
+              </View>
 
-            <TouchableOpacity
-              style={[styles.button, isLoading && styles.buttonDisabled]}
-              onPress={handleSubmit}
-              disabled={isLoading}
-              activeOpacity={0.8}
-            >
-              {isLoading ? (
-                <ActivityIndicator color={colors.white} />
-              ) : (
-                <Text style={styles.buttonText}>Log In</Text>
-              )}
-            </TouchableOpacity>
+              {/* Login Button */}
+              <TouchableOpacity
+                style={[styles.button, isLoading && styles.buttonDisabled]}
+                onPress={handleSubmit}
+                disabled={isLoading}
+                activeOpacity={0.8}
+              >
+                {isLoading ? (
+                  <ActivityIndicator color={colors.white} />
+                ) : (
+                  <Text style={styles.buttonText}>Sign In</Text>
+                )}
+              </TouchableOpacity>
             </View>
+          </View>
+
+          {/* Footer */}
+          <View style={styles.footer}>
+            <Text style={styles.footerText}>
+              Don't have an account?{' '}
+              <Text style={styles.footerLink}>Sign up</Text>
+            </Text>
           </View>
         </View>
       </KeyboardAvoidingView>
@@ -122,41 +164,82 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing['2xl'],
   },
   logoContainer: {
-    position: 'absolute',
-    top: spacing.lg,
-    left: spacing['2xl'],
-    zIndex: 1,
+    marginTop: spacing.xl,
+    marginBottom: spacing['2xl'],
   },
   logo: {
-    width: 44,
-    height: 44,
+    width: 48,
+    height: 48,
   },
+
+  // Header Styles - Modern Typography
+  headerSection: {
+    marginBottom: spacing['3xl'],
+  },
+  welcomeText: {
+    fontSize: 32,
+    fontWeight: '700',
+    color: colors.text,
+    letterSpacing: -0.5,
+    marginBottom: spacing.xs,
+  },
+  subtitleText: {
+    fontSize: 16,
+    fontWeight: '400',
+    color: colors.textMuted,
+    letterSpacing: -0.2,
+  },
+
+  // Form Styles
   formContainer: {
     flex: 1,
-    justifyContent: 'center',
   },
   form: {
-    gap: spacing.lg,
+    gap: spacing.xl,
   },
   inputContainer: {
     gap: spacing.sm,
   },
+  labelRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
   inputLabel: {
-    fontSize: fontSize.sm,
+    fontSize: 15,
     fontWeight: '600',
     color: colors.text,
-    marginLeft: spacing.xs,
+    letterSpacing: -0.2,
   },
-  input: {
+  forgotText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: colors.primary,
+    letterSpacing: -0.1,
+  },
+  inputWrapper: {
     height: 56,
     backgroundColor: colors.gray[50],
     borderRadius: borderRadius.xl,
-    paddingHorizontal: spacing.lg,
-    fontSize: fontSize.base,
-    color: colors.text,
-    borderWidth: 1.5,
-    borderColor: colors.border,
+    borderWidth: 2,
+    borderColor: 'transparent',
+    transition: 'all 0.2s',
   },
+  inputWrapperFocused: {
+    borderColor: colors.primary,
+    backgroundColor: colors.white,
+    ...shadows.sm,
+  },
+  input: {
+    flex: 1,
+    paddingHorizontal: spacing.lg,
+    fontSize: 16,
+    fontWeight: '400',
+    color: colors.text,
+    letterSpacing: -0.2,
+  },
+
+  // Button Styles
   button: {
     height: 56,
     backgroundColor: colors.primary,
@@ -167,11 +250,28 @@ const styles = StyleSheet.create({
     ...shadows.md,
   },
   buttonDisabled: {
-    opacity: 0.7,
+    opacity: 0.6,
   },
   buttonText: {
-    fontSize: fontSize.md,
+    fontSize: 17,
     fontWeight: '600',
     color: colors.white,
+    letterSpacing: -0.3,
+  },
+
+  // Footer Styles
+  footer: {
+    paddingVertical: spacing['2xl'],
+    alignItems: 'center',
+  },
+  footerText: {
+    fontSize: 15,
+    fontWeight: '400',
+    color: colors.textMuted,
+    letterSpacing: -0.2,
+  },
+  footerLink: {
+    fontWeight: '600',
+    color: colors.primary,
   },
 });
