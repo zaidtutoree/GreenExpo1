@@ -48,7 +48,7 @@ export default function LoginScreen() {
         style={styles.keyboardView}
       >
         <View style={styles.content}>
-          <View style={styles.header}>
+          <View style={styles.logoContainer}>
             <Image
               source={require('../attached_assets/image_1765747330133.png')}
               style={styles.logo}
@@ -56,7 +56,8 @@ export default function LoginScreen() {
             />
           </View>
 
-          <View style={styles.form}>
+          <View style={styles.formContainer}>
+            <View style={styles.form}>
             <View style={styles.inputContainer}>
               <Text style={styles.inputLabel}>Email</Text>
               <TextInput
@@ -94,6 +95,7 @@ export default function LoginScreen() {
                 <Text style={styles.buttonText}>Log In</Text>
               )}
             </TouchableOpacity>
+            </View>
           </View>
         </View>
       </KeyboardAvoidingView>
@@ -118,15 +120,20 @@ const styles = StyleSheet.create({
   content: {
     flex: 1,
     paddingHorizontal: spacing['2xl'],
-    justifyContent: 'center',
   },
-  header: {
-    alignItems: 'center',
-    marginBottom: spacing['5xl'],
+  logoContainer: {
+    position: 'absolute',
+    top: spacing.lg,
+    left: spacing['2xl'],
+    zIndex: 1,
   },
   logo: {
-    width: 80,
-    height: 80,
+    width: 44,
+    height: 44,
+  },
+  formContainer: {
+    flex: 1,
+    justifyContent: 'center',
   },
   form: {
     gap: spacing.lg,
