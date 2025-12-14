@@ -97,10 +97,8 @@ export default function HomeScreen() {
 
   const handleLogout = async () => {
     await logout();
-    // Use setTimeout to allow state to update before navigation
-    setTimeout(() => {
-      router.replace('/');
-    }, 100);
+    router.dismissAll();
+    router.replace('/');
   };
 
   const getInitials = (email: string) => {

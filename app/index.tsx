@@ -125,8 +125,8 @@ const styles = StyleSheet.create({
     marginBottom: spacing['5xl'],
   },
   logo: {
-    width: 120,
-    height: 120,
+    width: 80,
+    height: 80,
   },
   form: {
     gap: spacing.lg,
