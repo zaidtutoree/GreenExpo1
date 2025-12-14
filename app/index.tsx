@@ -1,16 +1,15 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert, ActivityIndicator } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert, ActivityIndicator, Image, KeyboardAvoidingView, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { useAuth } from '../contexts/AuthContext';
-import { colors, spacing, fontSize, borderRadius } from '../lib/theme';
+import { colors, spacing, fontSize, borderRadius, shadows } from '../lib/theme';
 
 export default function LoginScreen() {
-  const { login, signup, isAuthenticated, isLoading: authLoading } = useAuth();
+  const { login, isAuthenticated, isLoading: authLoading } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [isSignup, setIsSignup] = useState(false);
 
   useEffect(() => {
     if (isAuthenticated) {
@@ -27,11 +26,13 @@ export default function LoginScreen() {
   }
 
   async function handleSubmit() {
-    if (!email || !password) { Alert.alert('Error', 'Please enter email and password'); return; }
+    if (!email || !password) {
+      Alert.alert('Error', 'Please enter email and password');
+      return;
+    }
     setIsLoading(true);
     try {
-      if (isSignup) await signup(email, password);
-      else await login(email, password);
+      await login(email, password);
       router.replace('/(tabs)');
     } catch (error: any) {
       Alert.alert('Error', error.message || 'Authentication failed');
@@ -42,41 +43,128 @@ export default function LoginScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.content}>
-        <View style={styles.header}>
-          <View style={styles.logoContainer}><Text style={styles.logoText}>GC</Text></View>
-          <Text style={styles.title}>GreenCaller</Text>
-          <Text style={styles.subtitle}>Business Communication</Text>
+      <KeyboardAvoidingView 
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        style={styles.keyboardView}
+      >
+        <View style={styles.content}>
+          <View style={styles.header}>
+            <Image
+              source={require('../attached_assets/image_1765747330133.png')}
+              style={styles.logo}
+              resizeMode="contain"
+            />
+          </View>
+
+          <View style={styles.form}>
+            <View style={styles.inputContainer}>
+              <Text style={styles.inputLabel}>Email</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="Enter your email"
+                placeholderTextColor={colors.textMuted}
+                value={email}
+                onChangeText={setEmail}
+                autoCapitalize="none"
+                keyboardType="email-address"
+              />
+            </View>
+
+            <View style={styles.inputContainer}>
+              <Text style={styles.inputLabel}>Password</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="Enter your password"
+                placeholderTextColor={colors.textMuted}
+                value={password}
+                onChangeText={setPassword}
+                secureTextEntry
+              />
+            </View>
+
+            <TouchableOpacity
+              style={[styles.button, isLoading && styles.buttonDisabled]}
+              onPress={handleSubmit}
+              disabled={isLoading}
+              activeOpacity={0.8}
+            >
+              {isLoading ? (
+                <ActivityIndicator color={colors.white} />
+              ) : (
+                <Text style={styles.buttonText}>Log In</Text>
+              )}
+            </TouchableOpacity>
+          </View>
         </View>
-        <View style={styles.form}>
-          <TextInput style={styles.input} placeholder="Email" placeholderTextColor={colors.textMuted} value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" />
-          <TextInput style={styles.input} placeholder="Password" placeholderTextColor={colors.textMuted} value={password} onChangeText={setPassword} secureTextEntry />
-          <TouchableOpacity style={[styles.button, isLoading && styles.buttonDisabled]} onPress={handleSubmit} disabled={isLoading}>
-            {isLoading ? <ActivityIndicator color={colors.white} /> : <Text style={styles.buttonText}>{isSignup ? 'Sign Up' : 'Log In'}</Text>}
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.switchButton} onPress={() => setIsSignup(!isSignup)}>
-            <Text style={styles.switchText}>{isSignup ? 'Already have an account? Log in' : "Don't have an account? Sign up"}</Text>
-          </TouchableOpacity>
-        </View>
-      </View>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
-  loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.background },
-  content: { flex: 1, padding: spacing.lg, justifyContent: 'center' },
-  header: { alignItems: 'center', marginBottom: spacing.xxl },
-  logoContainer: { width: 80, height: 80, borderRadius: borderRadius.xl, backgroundColor: colors.primary, justifyContent: 'center', alignItems: 'center', marginBottom: spacing.md },
-  logoText: { fontSize: fontSize['3xl'], fontWeight: '700', color: colors.white },
-  title: { fontSize: fontSize['2xl'], fontWeight: '700', color: colors.text, marginBottom: spacing.xs },
-  subtitle: { fontSize: fontSize.base, color: colors.textSecondary },
-  form: { gap: spacing.md },
-  input: { height: 52, backgroundColor: colors.surface, borderRadius: borderRadius.lg, paddingHorizontal: spacing.md, fontSize: fontSize.base, color: colors.text, borderWidth: 1, borderColor: colors.border },
-  button: { height: 52, backgroundColor: colors.primary, borderRadius: borderRadius.lg, justifyContent: 'center', alignItems: 'center', marginTop: spacing.sm },
-  buttonDisabled: { opacity: 0.6 },
-  buttonText: { fontSize: fontSize.base, fontWeight: '600', color: colors.white },
-  switchButton: { alignItems: 'center', paddingVertical: spacing.md },
-  switchText: { fontSize: fontSize.sm, color: colors.primary },
+  container: {
+    flex: 1,
+    backgroundColor: colors.white,
+  },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: colors.white,
+  },
+  keyboardView: {
+    flex: 1,
+  },
+  content: {
+    flex: 1,
+    paddingHorizontal: spacing['2xl'],
+    justifyContent: 'center',
+  },
+  header: {
+    alignItems: 'center',
+    marginBottom: spacing['5xl'],
+  },
+  logo: {
+    width: 120,
+    height: 120,
+  },
+  form: {
+    gap: spacing.lg,
+  },
+  inputContainer: {
+    gap: spacing.sm,
+  },
+  inputLabel: {
+    fontSize: fontSize.sm,
+    fontWeight: '600',
+    color: colors.text,
+    marginLeft: spacing.xs,
+  },
+  input: {
+    height: 56,
+    backgroundColor: colors.gray[50],
+    borderRadius: borderRadius.xl,
+    paddingHorizontal: spacing.lg,
+    fontSize: fontSize.base,
+    color: colors.text,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+  },
+  button: {
+    height: 56,
+    backgroundColor: colors.primary,
+    borderRadius: borderRadius.xl,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginTop: spacing.md,
+    ...shadows.md,
+  },
+  buttonDisabled: {
+    opacity: 0.7,
+  },
+  buttonText: {
+    fontSize: fontSize.md,
+    fontWeight: '600',
+    color: colors.white,
+  },
 });

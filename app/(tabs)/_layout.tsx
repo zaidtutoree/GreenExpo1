@@ -1,6 +1,6 @@
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, borderRadius } from '../../lib/theme';
+import { colors, borderRadius, spacing } from '../../lib/theme';
 import { View, StyleSheet, Platform } from 'react-native';
 
 export default function TabLayout() {
@@ -12,16 +12,19 @@ export default function TabLayout() {
         tabBarInactiveTintColor: colors.textMuted,
         tabBarStyle: {
           backgroundColor: colors.surface,
-          borderTopColor: colors.border,
+          borderTopColor: colors.borderLight,
           borderTopWidth: 1,
-          paddingTop: 8,
+          paddingTop: spacing.sm,
           paddingBottom: Platform.OS === 'ios' ? 28 : 12,
-          height: Platform.OS === 'ios' ? 88 : 68,
+          height: Platform.OS === 'ios' ? 85 : 65,
+        },
+        tabBarItemStyle: {
+          paddingVertical: spacing.xs,
         },
         tabBarLabelStyle: {
-          fontSize: 11,
-          fontWeight: '500',
-          marginTop: 2,
+          fontSize: 10,
+          fontWeight: '600',
+          marginTop: 4,
         },
       }}
     >
@@ -30,8 +33,8 @@ export default function TabLayout() {
         options={{
           title: 'Home',
           tabBarIcon: ({ focused, color }) => (
-            <View style={focused ? styles.activeIconContainer : undefined}>
-              <Ionicons name={focused ? 'home' : 'home-outline'} size={22} color={color} />
+            <View style={[styles.iconWrapper, focused && styles.activeIcon]}>
+              <Ionicons name={focused ? 'home' : 'home-outline'} size={20} color={focused ? colors.primary : color} />
             </View>
           ),
         }}
@@ -41,8 +44,8 @@ export default function TabLayout() {
         options={{
           title: 'Keypad',
           tabBarIcon: ({ focused, color }) => (
-            <View style={focused ? styles.activeIconContainer : undefined}>
-              <Ionicons name={focused ? 'keypad' : 'keypad-outline'} size={22} color={color} />
+            <View style={[styles.iconWrapper, focused && styles.activeIcon]}>
+              <Ionicons name={focused ? 'keypad' : 'keypad-outline'} size={20} color={focused ? colors.primary : color} />
             </View>
           ),
         }}
@@ -52,8 +55,8 @@ export default function TabLayout() {
         options={{
           title: 'Contacts',
           tabBarIcon: ({ focused, color }) => (
-            <View style={focused ? styles.activeIconContainer : undefined}>
-              <Ionicons name={focused ? 'people' : 'people-outline'} size={22} color={color} />
+            <View style={[styles.iconWrapper, focused && styles.activeIcon]}>
+              <Ionicons name={focused ? 'people' : 'people-outline'} size={20} color={focused ? colors.primary : color} />
             </View>
           ),
         }}
@@ -63,8 +66,8 @@ export default function TabLayout() {
         options={{
           title: 'Activity',
           tabBarIcon: ({ focused, color }) => (
-            <View style={focused ? styles.activeIconContainer : undefined}>
-              <Ionicons name={focused ? 'time' : 'time-outline'} size={22} color={color} />
+            <View style={[styles.iconWrapper, focused && styles.activeIcon]}>
+              <Ionicons name={focused ? 'time' : 'time-outline'} size={20} color={focused ? colors.primary : color} />
             </View>
           ),
         }}
@@ -74,8 +77,8 @@ export default function TabLayout() {
         options={{
           title: 'PBX',
           tabBarIcon: ({ focused, color }) => (
-            <View style={focused ? styles.activeIconContainer : undefined}>
-              <Ionicons name={focused ? 'grid' : 'grid-outline'} size={22} color={color} />
+            <View style={[styles.iconWrapper, focused && styles.activeIcon]}>
+              <Ionicons name={focused ? 'grid' : 'grid-outline'} size={20} color={focused ? colors.primary : color} />
             </View>
           ),
         }}
@@ -91,9 +94,14 @@ export default function TabLayout() {
 }
 
 const styles = StyleSheet.create({
-  activeIconContainer: {
-    backgroundColor: colors.primaryLight,
+  iconWrapper: {
+    width: 36,
+    height: 36,
+    justifyContent: 'center',
+    alignItems: 'center',
     borderRadius: borderRadius.lg,
-    padding: 6,
+  },
+  activeIcon: {
+    backgroundColor: colors.primaryLight,
   },
 });
