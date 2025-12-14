@@ -11,8 +11,10 @@ type TabType = 'history' | 'voicemail' | 'recordings';
 
 interface CallHistory {
   id: string;
-  caller_number: string;
-  caller_name: string | null;
+  caller_number?: string;
+  caller_name?: string | null;
+  from_number?: string;
+  to_number?: string;
   direction: string;
   status: string;
   duration: number;
@@ -21,8 +23,10 @@ interface CallHistory {
 
 interface Voicemail {
   id: string;
-  caller_number: string;
-  caller_name: string | null;
+  caller_number?: string;
+  caller_name?: string | null;
+  from_number?: string;
+  to_number?: string;
   duration: number;
   is_read: boolean;
   created_at: string;
@@ -31,8 +35,10 @@ interface Voicemail {
 interface Recording {
   id: string;
   call_id: string;
-  caller_number: string;
-  caller_name: string | null;
+  caller_number?: string;
+  caller_name?: string | null;
+  from_number?: string;
+  to_number?: string;
   duration: number;
   created_at: string;
 }
@@ -161,7 +167,7 @@ export default function ActivityScreen() {
       <View style={styles.cardContent}>
         <View style={styles.cardHeader}>
           <Text style={styles.cardTitle} numberOfLines={1}>
-            {item.caller_name || item.caller_number || 'Unknown Caller'}
+            {item.caller_name || item.from_number || item.caller_number || item.to_number || 'Unknown Caller'}
           </Text>
           <Text style={styles.cardTime}>{formatTime(item.created_at)}</Text>
         </View>
@@ -188,7 +194,7 @@ export default function ActivityScreen() {
       <View style={styles.cardContent}>
         <View style={styles.cardHeader}>
           <Text style={[styles.cardTitle, !item.is_read && styles.unreadTitle]} numberOfLines={1}>
-            {item.caller_name || item.caller_number || 'Unknown Caller'}
+            {item.caller_name || item.from_number || item.caller_number || item.to_number || 'Unknown Caller'}
           </Text>
           <Text style={styles.cardTime}>{formatTime(item.created_at)}</Text>
         </View>
@@ -213,7 +219,7 @@ export default function ActivityScreen() {
       <View style={styles.cardContent}>
         <View style={styles.cardHeader}>
           <Text style={styles.cardTitle} numberOfLines={1}>
-            {item.caller_name || item.caller_number || 'Recording'}
+            {item.caller_name || item.from_number || item.caller_number || item.to_number || 'Recording'}
           </Text>
           <Text style={styles.cardTime}>{formatTime(item.created_at)}</Text>
         </View>
