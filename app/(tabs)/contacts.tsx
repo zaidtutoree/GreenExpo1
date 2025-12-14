@@ -1,20 +1,66 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, TextInput } from 'react-native';
+import React, { useState, useEffect } from 'react';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, TextInput, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, spacing, fontSize, borderRadius } from '../../lib/theme';
+import { getSupabaseClient, isSupabaseConfigured } from '../../lib/supabase';
+import { useAuth } from '../../contexts/AuthContext';
 
-const mockContacts = [
-  { id: '1', name: 'John Smith', phone_number: '+44 20 1234 5678' },
-  { id: '2', name: 'Sarah Johnson', phone_number: '+44 20 2345 6789' },
-  { id: '3', name: 'Mike Davis', phone_number: '+44 20 3456 7890' },
-  { id: '4', name: 'Emily Brown', phone_number: '+44 20 4567 8901' },
-];
+interface Contact {
+  id: string;
+  full_name: string;
+  email: string;
+  phone_number?: string;
+}
 
 export default function ContactsScreen() {
+  const { user } = useAuth();
   const [search, setSearch] = useState('');
-  const filteredContacts = search ? mockContacts.filter(c => c.name.toLowerCase().includes(search.toLowerCase()) || c.phone_number.includes(search)) : mockContacts;
-  const getInitials = (name: string) => name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
+  const [contacts, setContacts] = useState<Contact[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (user) {
+      fetchContacts();
+    }
+  }, [user]);
+
+  const fetchContacts = async () => {
+    const supabase = getSupabaseClient();
+    if (!supabase || !user) {
+      setLoading(false);
+      return;
+    }
+
+    try {
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('user_id', user.id)
+        .order('full_name', { ascending: true });
+
+      if (!error && data) {
+        setContacts(data);
+      }
+    } catch (error) {
+      console.log('Error fetching contacts:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const filteredContacts = search 
+    ? contacts.filter(c => 
+        (c.full_name?.toLowerCase().includes(search.toLowerCase())) || 
+        (c.phone_number?.includes(search)) ||
+        (c.email?.toLowerCase().includes(search.toLowerCase()))
+      ) 
+    : contacts;
+  
+  const getInitials = (name: string) => {
+    if (!name) return '??';
+    return name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
+  };
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
@@ -24,21 +70,30 @@ export default function ContactsScreen() {
         <TextInput style={styles.searchInput} placeholder="Search contacts..." placeholderTextColor={colors.textMuted} value={search} onChangeText={setSearch} />
         {search ? <TouchableOpacity onPress={() => setSearch('')}><Ionicons name="close-circle" size={20} color={colors.textMuted} /></TouchableOpacity> : null}
       </View>
-      <FlatList
-        data={filteredContacts}
-        keyExtractor={item => item.id}
-        renderItem={({ item }) => (
-          <TouchableOpacity style={styles.contactItem}>
-            <View style={styles.avatar}><Text style={styles.avatarText}>{getInitials(item.name)}</Text></View>
-            <View style={styles.contactInfo}>
-              <Text style={styles.contactName}>{item.name}</Text>
-              <Text style={styles.contactPhone}>{item.phone_number}</Text>
-            </View>
-            <TouchableOpacity style={styles.callButton}><Ionicons name="call-outline" size={20} color={colors.primary} /></TouchableOpacity>
-          </TouchableOpacity>
-        )}
-        contentContainerStyle={styles.listContent}
-      />
+      {loading ? (
+        <View style={styles.emptyContainer}><ActivityIndicator size="large" color={colors.primary} /></View>
+      ) : filteredContacts.length === 0 ? (
+        <View style={styles.emptyContainer}>
+          <Ionicons name="people-outline" size={64} color={colors.textMuted} />
+          <Text style={styles.emptyText}>{search ? 'No contacts found' : 'No contacts yet'}</Text>
+        </View>
+      ) : (
+        <FlatList
+          data={filteredContacts}
+          keyExtractor={item => item.id}
+          renderItem={({ item }) => (
+            <TouchableOpacity style={styles.contactItem}>
+              <View style={styles.avatar}><Text style={styles.avatarText}>{getInitials(item.full_name)}</Text></View>
+              <View style={styles.contactInfo}>
+                <Text style={styles.contactName}>{item.full_name}</Text>
+                <Text style={styles.contactPhone}>{item.phone_number || item.email}</Text>
+              </View>
+              <TouchableOpacity style={styles.callButton}><Ionicons name="call-outline" size={20} color={colors.primary} /></TouchableOpacity>
+            </TouchableOpacity>
+          )}
+          contentContainerStyle={styles.listContent}
+        />
+      )}
     </SafeAreaView>
   );
 }
@@ -57,4 +112,6 @@ const styles = StyleSheet.create({
   contactName: { fontSize: fontSize.base, fontWeight: '500', color: colors.text },
   contactPhone: { fontSize: fontSize.sm, color: colors.textSecondary, marginTop: 2 },
   callButton: { width: 40, height: 40, justifyContent: 'center', alignItems: 'center' },
+  emptyContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  emptyText: { fontSize: fontSize.lg, color: colors.textSecondary, marginTop: spacing.md },
 });

@@ -65,7 +65,7 @@ export default function ActivityScreen() {
 
     try {
       const { data, error } = await supabase
-        .from('calls')
+        .from('call_history')
         .select('*')
         .eq('user_id', user.id)
         .order('created_at', { ascending: false });
@@ -103,7 +103,7 @@ export default function ActivityScreen() {
 
     try {
       const { data, error } = await supabase
-        .from('recordings')
+        .from('call_recordings')
         .select('*')
         .eq('user_id', user.id)
         .order('created_at', { ascending: false });

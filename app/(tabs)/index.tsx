@@ -45,7 +45,7 @@ export default function HomeScreen() {
     
     try {
       const { data: calls } = await supabase
-        .from('calls')
+        .from('call_history')
         .select('*')
         .eq('user_id', user.id);
       
@@ -54,9 +54,9 @@ export default function HomeScreen() {
         .select('*')
         .eq('user_id', user.id);
       
-      const { data: contacts } = await supabase
-        .from('contacts')
-        .select('*')
+      const { data: profiles } = await supabase
+        .from('profiles')
+        .select('id')
         .eq('user_id', user.id);
 
       const missedCalls = calls?.filter(c => c.status === 'missed')?.length || 0;
@@ -65,7 +65,7 @@ export default function HomeScreen() {
         totalCalls: calls?.length || 0,
         missedCalls,
         voicemails: voicemails?.length || 0,
-        contacts: contacts?.length || 0,
+        contacts: profiles?.length || 0,
       });
     } catch (error) {
       console.log('Error fetching overview:', error);
@@ -78,14 +78,15 @@ export default function HomeScreen() {
     
     try {
       const { data } = await supabase
-        .from('user_profiles')
+        .from('phone_numbers')
         .select('*')
         .eq('user_id', user.id)
+        .eq('is_primary', true)
         .single();
       
       if (data) {
         setUserProfile({
-          businessNumber: data.business_number || '+44 20 3949 6866',
+          businessNumber: data.phone_number || '+44 20 3949 6866',
           email: user?.email || '',
         });
       }
