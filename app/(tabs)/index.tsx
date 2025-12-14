@@ -1,60 +1,184 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useAuth } from '../../contexts/AuthContext';
+import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 import { colors, spacing, fontSize, borderRadius } from '../../lib/theme';
+
+interface OverviewData {
+  totalCalls: number;
+  missedCalls: number;
+  voicemails: number;
+  contacts: number;
+}
+
+interface UserProfile {
+  businessNumber: string;
+  email: string;
+}
 
 export default function HomeScreen() {
   const { user, logout } = useAuth();
+  const [overview, setOverview] = useState<OverviewData>({
+    totalCalls: 4,
+    missedCalls: 0,
+    voicemails: 2,
+    contacts: 0,
+  });
+  const [userProfile, setUserProfile] = useState<UserProfile>({
+    businessNumber: '+44 20 3949 6866',
+    email: user?.email || '',
+  });
+
+  useEffect(() => {
+    if (isSupabaseConfigured && user) {
+      fetchOverviewData();
+      fetchUserProfile();
+    }
+  }, [user]);
+
+  const fetchOverviewData = async () => {
+    if (!supabase || !user) return;
+    
+    try {
+      const { data: calls } = await supabase
+        .from('calls')
+        .select('*')
+        .eq('user_id', user.id);
+      
+      const { data: voicemails } = await supabase
+        .from('voicemails')
+        .select('*')
+        .eq('user_id', user.id);
+      
+      const { data: contacts } = await supabase
+        .from('contacts')
+        .select('*')
+        .eq('user_id', user.id);
+
+      const missedCalls = calls?.filter(c => c.status === 'missed')?.length || 0;
+      
+      setOverview({
+        totalCalls: calls?.length || 0,
+        missedCalls,
+        voicemails: voicemails?.length || 0,
+        contacts: contacts?.length || 0,
+      });
+    } catch (error) {
+      console.log('Error fetching overview:', error);
+    }
+  };
+
+  const fetchUserProfile = async () => {
+    if (!supabase || !user) return;
+    
+    try {
+      const { data } = await supabase
+        .from('user_profiles')
+        .select('*')
+        .eq('user_id', user.id)
+        .single();
+      
+      if (data) {
+        setUserProfile({
+          businessNumber: data.business_number || '+44 20 3949 6866',
+          email: user?.email || '',
+        });
+      }
+    } catch (error) {
+      console.log('Error fetching profile:', error);
+    }
+  };
 
   const handleLogout = async () => {
     await logout();
     router.replace('/');
   };
 
-  const quickActions = [
-    { icon: 'call-outline', label: 'New Call', color: colors.primary },
-    { icon: 'chatbubble-outline', label: 'Messages', color: colors.primary },
-    { icon: 'people-outline', label: 'Contacts', color: colors.primary },
-    { icon: 'time-outline', label: 'History', color: colors.primary },
-  ];
+  const getInitials = (email: string) => {
+    const parts = email.split('@')[0].split('.');
+    if (parts.length >= 2) {
+      return (parts[0][0] + parts[1][0]).toUpperCase();
+    }
+    return email.substring(0, 2).toUpperCase();
+  };
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       <View style={styles.header}>
-        <View>
-          <Text style={styles.greeting}>Welcome back</Text>
-          <Text style={styles.email}>{user?.email || 'User'}</Text>
+        <View style={styles.headerLeft}>
+          <View style={styles.avatar}>
+            <Text style={styles.avatarText}>{getInitials(user?.email || 'AD')}</Text>
+          </View>
+          <View style={styles.headerInfo}>
+            <Text style={styles.email}>{user?.email || 'admin@gmail.com'}</Text>
+            <Text style={styles.greeting}>Welcome back</Text>
+          </View>
         </View>
         <TouchableOpacity onPress={handleLogout} style={styles.logoutButton}>
-          <Ionicons name="log-out-outline" size={24} color={colors.textSecondary} />
+          <Ionicons name="log-out-outline" size={22} color={colors.textSecondary} />
         </TouchableOpacity>
       </View>
+
       <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
-        <View style={styles.statusCard}>
-          <View style={styles.statusIndicator}>
-            <View style={styles.statusDot} />
-            <Text style={styles.statusText}>Online</Text>
+        <View style={styles.phoneSection}>
+          <View style={styles.phoneIconContainer}>
+            <Ionicons name="call" size={32} color={colors.primary} />
           </View>
-          <Text style={styles.statusSubtext}>Ready to receive calls</Text>
-        </View>
-        <Text style={styles.sectionTitle}>Quick Actions</Text>
-        <View style={styles.actionsGrid}>
-          {quickActions.map((action, index) => (
-            <TouchableOpacity key={index} style={styles.actionCard}>
-              <View style={[styles.actionIcon, { backgroundColor: `${action.color}15` }]}>
-                <Ionicons name={action.icon as any} size={24} color={action.color} />
-              </View>
-              <Text style={styles.actionLabel}>{action.label}</Text>
+          <Text style={styles.businessLabel}>YOUR BUSINESS NUMBER</Text>
+          <Text style={styles.phoneNumber}>{userProfile.businessNumber}</Text>
+          
+          <View style={styles.actionButtons}>
+            <TouchableOpacity style={styles.makeCallButton}>
+              <Ionicons name="call" size={18} color={colors.white} />
+              <Text style={styles.makeCallText}>Make Call</Text>
             </TouchableOpacity>
-          ))}
+            <TouchableOpacity style={styles.contactsButton} onPress={() => router.push('/(tabs)/contacts')}>
+              <Ionicons name="people-outline" size={18} color={colors.text} />
+              <Text style={styles.contactsButtonText}>Contacts</Text>
+            </TouchableOpacity>
+          </View>
         </View>
-        <Text style={styles.sectionTitle}>Recent Activity</Text>
-        <View style={styles.emptyState}>
-          <Ionicons name="call-outline" size={48} color={colors.textMuted} />
-          <Text style={styles.emptyText}>No recent calls</Text>
+
+        <Text style={styles.sectionTitle}>OVERVIEW</Text>
+        
+        <View style={styles.overviewGrid}>
+          <View style={styles.overviewCard}>
+            <View style={[styles.overviewIcon, { backgroundColor: '#E8F5E9' }]}>
+              <Ionicons name="call" size={20} color={colors.primary} />
+            </View>
+            <Text style={styles.overviewNumber}>{overview.totalCalls}</Text>
+            <Text style={styles.overviewLabel}>Total Calls</Text>
+          </View>
+          
+          <View style={styles.overviewCard}>
+            <View style={[styles.overviewIcon, { backgroundColor: '#FFEBEE' }]}>
+              <Ionicons name="call" size={20} color="#EF4444" />
+              <View style={styles.missedBadge}>
+                <Ionicons name="close" size={10} color="#EF4444" />
+              </View>
+            </View>
+            <Text style={styles.overviewNumber}>{overview.missedCalls}</Text>
+            <Text style={styles.overviewLabel}>Missed Calls</Text>
+          </View>
+          
+          <View style={styles.overviewCard}>
+            <View style={[styles.overviewIcon, { backgroundColor: '#E3F2FD' }]}>
+              <Ionicons name="recording" size={20} color="#2196F3" />
+            </View>
+            <Text style={styles.overviewNumber}>{overview.voicemails}</Text>
+            <Text style={styles.overviewLabel}>Voicemails</Text>
+          </View>
+          
+          <View style={styles.overviewCard}>
+            <View style={[styles.overviewIcon, { backgroundColor: '#E8F5E9' }]}>
+              <Ionicons name="people" size={20} color={colors.primary} />
+            </View>
+            <Text style={styles.overviewNumber}>{overview.contacts}</Text>
+            <Text style={styles.overviewLabel}>Contacts</Text>
+          </View>
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -62,22 +186,156 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: spacing.lg, paddingVertical: spacing.md, borderBottomWidth: 1, borderBottomColor: colors.border },
-  greeting: { fontSize: fontSize.sm, color: colors.textSecondary },
-  email: { fontSize: fontSize.lg, fontWeight: '600', color: colors.text },
-  logoutButton: { padding: spacing.sm },
-  content: { flex: 1, padding: spacing.lg },
-  statusCard: { backgroundColor: colors.surface, padding: spacing.lg, borderRadius: borderRadius.lg, marginBottom: spacing.lg },
-  statusIndicator: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.xs },
-  statusDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.success, marginRight: spacing.sm },
-  statusText: { fontSize: fontSize.base, fontWeight: '600', color: colors.text },
-  statusSubtext: { fontSize: fontSize.sm, color: colors.textSecondary },
-  sectionTitle: { fontSize: fontSize.lg, fontWeight: '600', color: colors.text, marginBottom: spacing.md },
-  actionsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md, marginBottom: spacing.xl },
-  actionCard: { width: '47%', backgroundColor: colors.surface, padding: spacing.lg, borderRadius: borderRadius.lg, alignItems: 'center' },
-  actionIcon: { width: 56, height: 56, borderRadius: borderRadius.full, justifyContent: 'center', alignItems: 'center', marginBottom: spacing.sm },
-  actionLabel: { fontSize: fontSize.sm, fontWeight: '500', color: colors.text },
-  emptyState: { alignItems: 'center', paddingVertical: spacing.xxl },
-  emptyText: { fontSize: fontSize.base, fontWeight: '500', color: colors.textSecondary, marginTop: spacing.md },
+  container: {
+    flex: 1,
+    backgroundColor: '#F5F7FA',
+  },
+  header: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    backgroundColor: colors.white,
+  },
+  headerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  avatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#E8F5E9',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: spacing.sm,
+  },
+  avatarText: {
+    fontSize: fontSize.sm,
+    fontWeight: '600',
+    color: colors.primary,
+  },
+  headerInfo: {
+    justifyContent: 'center',
+  },
+  email: {
+    fontSize: fontSize.base,
+    fontWeight: '600',
+    color: colors.text,
+  },
+  greeting: {
+    fontSize: fontSize.xs,
+    color: colors.textSecondary,
+  },
+  logoutButton: {
+    padding: spacing.sm,
+  },
+  content: {
+    flex: 1,
+    padding: spacing.lg,
+  },
+  phoneSection: {
+    backgroundColor: colors.white,
+    borderRadius: borderRadius.xl,
+    padding: spacing.xl,
+    alignItems: 'center',
+    marginBottom: spacing.lg,
+  },
+  phoneIconContainer: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: '#E8F5E9',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: spacing.md,
+  },
+  businessLabel: {
+    fontSize: fontSize.xs,
+    color: colors.textSecondary,
+    letterSpacing: 1,
+    marginBottom: spacing.xs,
+  },
+  phoneNumber: {
+    fontSize: fontSize['2xl'],
+    fontWeight: '600',
+    color: colors.text,
+    marginBottom: spacing.lg,
+  },
+  actionButtons: {
+    flexDirection: 'row',
+    gap: spacing.md,
+  },
+  makeCallButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.primary,
+    paddingVertical: spacing.sm + 4,
+    paddingHorizontal: spacing.lg,
+    borderRadius: borderRadius.full,
+    gap: spacing.xs,
+  },
+  makeCallText: {
+    color: colors.white,
+    fontWeight: '600',
+    fontSize: fontSize.sm,
+  },
+  contactsButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.white,
+    paddingVertical: spacing.sm + 4,
+    paddingHorizontal: spacing.lg,
+    borderRadius: borderRadius.full,
+    borderWidth: 1,
+    borderColor: colors.border,
+    gap: spacing.xs,
+  },
+  contactsButtonText: {
+    color: colors.text,
+    fontWeight: '600',
+    fontSize: fontSize.sm,
+  },
+  sectionTitle: {
+    fontSize: fontSize.xs,
+    fontWeight: '600',
+    color: colors.textSecondary,
+    letterSpacing: 1,
+    marginBottom: spacing.md,
+  },
+  overviewGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.md,
+  },
+  overviewCard: {
+    width: '47%',
+    backgroundColor: colors.white,
+    borderRadius: borderRadius.lg,
+    padding: spacing.lg,
+  },
+  overviewIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: spacing.sm,
+  },
+  missedBadge: {
+    position: 'absolute',
+    top: -2,
+    right: -2,
+  },
+  overviewNumber: {
+    fontSize: fontSize['2xl'],
+    fontWeight: '700',
+    color: colors.text,
+    marginBottom: spacing.xs,
+  },
+  overviewLabel: {
+    fontSize: fontSize.xs,
+    color: colors.textSecondary,
+  },
 });

@@ -1,6 +1,7 @@
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../lib/theme';
+import { View, StyleSheet } from 'react-native';
 
 export default function TabLayout() {
   return (
@@ -12,9 +13,14 @@ export default function TabLayout() {
         tabBarStyle: {
           backgroundColor: colors.background,
           borderTopColor: colors.border,
+          borderTopWidth: 1,
           paddingTop: 8,
-          paddingBottom: 8,
+          paddingBottom: 24,
           height: 80,
+        },
+        tabBarLabelStyle: {
+          fontSize: 11,
+          fontWeight: '500',
         },
       }}
     >
@@ -22,8 +28,10 @@ export default function TabLayout() {
         name="index"
         options={{
           title: 'Home',
-          tabBarIcon: ({ focused, color, size }) => (
-            <Ionicons name={focused ? 'home' : 'home-outline'} size={size} color={color} />
+          tabBarIcon: ({ focused, color }) => (
+            <View style={focused ? styles.activeIconContainer : undefined}>
+              <Ionicons name={focused ? 'home' : 'home-outline'} size={22} color={color} />
+            </View>
           ),
         }}
       />
@@ -31,8 +39,8 @@ export default function TabLayout() {
         name="dialpad"
         options={{
           title: 'Keypad',
-          tabBarIcon: ({ focused, color, size }) => (
-            <Ionicons name={focused ? 'keypad' : 'keypad-outline'} size={size} color={color} />
+          tabBarIcon: ({ focused, color }) => (
+            <Ionicons name={focused ? 'keypad' : 'keypad-outline'} size={22} color={color} />
           ),
         }}
       />
@@ -40,8 +48,8 @@ export default function TabLayout() {
         name="contacts"
         options={{
           title: 'Contacts',
-          tabBarIcon: ({ focused, color, size }) => (
-            <Ionicons name={focused ? 'people' : 'people-outline'} size={size} color={color} />
+          tabBarIcon: ({ focused, color }) => (
+            <Ionicons name={focused ? 'people' : 'people-outline'} size={22} color={color} />
           ),
         }}
       />
@@ -49,8 +57,8 @@ export default function TabLayout() {
         name="activity"
         options={{
           title: 'Activity',
-          tabBarIcon: ({ focused, color, size }) => (
-            <Ionicons name={focused ? 'time' : 'time-outline'} size={size} color={color} />
+          tabBarIcon: ({ focused, color }) => (
+            <Ionicons name={focused ? 'time' : 'time-outline'} size={22} color={color} />
           ),
         }}
       />
@@ -58,11 +66,25 @@ export default function TabLayout() {
         name="pbx"
         options={{
           title: 'PBX',
-          tabBarIcon: ({ focused, color, size }) => (
-            <Ionicons name={focused ? 'business' : 'business-outline'} size={size} color={color} />
+          tabBarIcon: ({ focused, color }) => (
+            <Ionicons name={focused ? 'grid' : 'grid-outline'} size={22} color={color} />
           ),
+        }}
+      />
+      <Tabs.Screen
+        name="explore"
+        options={{
+          href: null,
         }}
       />
     </Tabs>
   );
 }
+
+const styles = StyleSheet.create({
+  activeIconContainer: {
+    backgroundColor: '#E8F5E9',
+    borderRadius: 12,
+    padding: 6,
+  },
+});
