@@ -132,13 +132,6 @@ export default function LoginScreen() {
             </View>
           </View>
 
-          {/* Footer */}
-          <View style={styles.footer}>
-            <Text style={styles.footerText}>
-              Don't have an account?{' '}
-              <Text style={styles.footerLink}>Sign up</Text>
-            </Text>
-          </View>
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -174,6 +167,7 @@ const styles = StyleSheet.create({
 
   // Header Styles - Modern Typography
   headerSection: {
+    marginTop: spacing['3xl'],
     marginBottom: spacing['3xl'],
   },
   welcomeText: {
@@ -258,19 +252,4 @@ const styles = StyleSheet.create({
     letterSpacing: -0.3,
   },
 
-  // Footer Styles
-  footer: {
-    paddingVertical: spacing['2xl'],
-    alignItems: 'center',
-  },
-  footerText: {
-    fontSize: 15,
-    fontWeight: '400',
-    color: colors.textMuted,
-    letterSpacing: -0.2,
-  },
-  footerLink: {
-    fontWeight: '600',
-    color: colors.primary,
-  },
 });
