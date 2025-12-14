@@ -97,7 +97,6 @@ export default function HomeScreen() {
 
   const handleLogout = async () => {
     await logout();
-    router.dismissAll();
     router.replace('/');
   };
 
