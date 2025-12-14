@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert, ActivityIndicator, Image, KeyboardAvoidingView, Platform } from 'react-native';
+import React, { useState, useEffect, useRef } from 'react';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert, ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { useAuth } from '../contexts/AuthContext';
@@ -12,6 +12,8 @@ export default function LoginScreen() {
   const [isLoading, setIsLoading] = useState(false);
   const [emailFocused, setEmailFocused] = useState(false);
   const [passwordFocused, setPasswordFocused] = useState(false);
+  const emailRef = useRef<TextInput>(null);
+  const passwordRef = useRef<TextInput>(null);
 
   useEffect(() => {
     if (isAuthenticated) {
@@ -71,11 +73,15 @@ export default function LoginScreen() {
               {/* Email Input */}
               <View style={styles.inputContainer}>
                 <Text style={styles.inputLabel}>Email</Text>
-                <View style={[
-                  styles.inputWrapper,
-                  emailFocused && styles.inputWrapperFocused
-                ]}>
+                <Pressable 
+                  style={[
+                    styles.inputWrapper,
+                    emailFocused && styles.inputWrapperFocused
+                  ]}
+                  onPress={() => emailRef.current?.focus()}
+                >
                   <TextInput
+                    ref={emailRef}
                     style={styles.input}
                     placeholder="name@example.com"
                     placeholderTextColor={colors.textMuted}
@@ -87,7 +93,7 @@ export default function LoginScreen() {
                     keyboardType="email-address"
                     autoComplete="email"
                   />
-                </View>
+                </Pressable>
               </View>
 
               {/* Password Input */}
@@ -98,11 +104,15 @@ export default function LoginScreen() {
                     <Text style={styles.forgotText}>Forgot?</Text>
                   </TouchableOpacity>
                 </View>
-                <View style={[
-                  styles.inputWrapper,
-                  passwordFocused && styles.inputWrapperFocused
-                ]}>
+                <Pressable 
+                  style={[
+                    styles.inputWrapper,
+                    passwordFocused && styles.inputWrapperFocused
+                  ]}
+                  onPress={() => passwordRef.current?.focus()}
+                >
                   <TextInput
+                    ref={passwordRef}
                     style={styles.input}
                     placeholder="Enter your password"
                     placeholderTextColor={colors.textMuted}
@@ -113,7 +123,7 @@ export default function LoginScreen() {
                     secureTextEntry
                     autoComplete="password"
                   />
-                </View>
+                </Pressable>
               </View>
 
               {/* Login Button */}
