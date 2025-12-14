@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useAuth } from '../../contexts/AuthContext';
-import { supabase, isSupabaseConfigured } from '../../lib/supabase';
+import { getSupabaseClient, isSupabaseConfigured } from '../../lib/supabase';
 import { colors, spacing, fontSize, borderRadius } from '../../lib/theme';
 
 interface OverviewData {
@@ -40,6 +40,7 @@ export default function HomeScreen() {
   }, [user]);
 
   const fetchOverviewData = async () => {
+    const supabase = getSupabaseClient();
     if (!supabase || !user) return;
     
     try {
@@ -72,6 +73,7 @@ export default function HomeScreen() {
   };
 
   const fetchUserProfile = async () => {
+    const supabase = getSupabaseClient();
     if (!supabase || !user) return;
     
     try {
