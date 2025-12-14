@@ -50,14 +50,14 @@ app/
 - All data (calls, voicemails, recordings, contacts, departments, queue) fetched from Supabase
 
 ### Supabase Database Tables
-The app expects the following tables in Supabase:
-- `calls` - Call history (user_id, caller_number, caller_name, direction, status, duration, created_at)
+The app uses the following tables in Supabase:
+- `call_history` - Call history (user_id, caller_number, caller_name, direction, status, duration, created_at)
 - `voicemails` - Voicemail messages (user_id, caller_number, caller_name, duration, is_read, created_at)
-- `recordings` - Call recordings (user_id, call_id, caller_number, caller_name, duration, created_at)
-- `contacts` - User contacts (user_id, name, phone_number, etc.)
+- `call_recordings` - Call recordings (user_id, call_id, caller_number, caller_name, duration, created_at)
+- `profiles` - User contacts/profiles (user_id, full_name, email, phone_number)
 - `departments` - PBX departments (user_id, name, phone_number, description)
 - `call_queue` - Live call queue (user_id, caller_number, caller_name, department_name, created_at)
-- `user_profiles` - User profile data (user_id, business_number)
+- `phone_numbers` - User phone numbers (user_id, phone_number, is_primary)
 
 ## External Dependencies
 
