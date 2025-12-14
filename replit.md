@@ -13,7 +13,7 @@ Preferred communication style: Simple, everyday language.
 ### Frontend Architecture
 - **Framework**: Expo SDK 54 with React Native 0.81
 - **Routing**: Expo Router with file-based routing (`app/` directory structure)
-- **Navigation**: Tab-based navigation using `@react-navigation/bottom-tabs` with 6 main tabs (Home, Keypad, Contacts, PBX, Activity, Explore)
+- **Navigation**: Tab-based navigation using `@react-navigation/bottom-tabs` with 5 main tabs (Home, Keypad, Contacts, Activity, PBX)
 - **State Management**: React Context API for authentication state (`AuthContext`)
 - **Styling**: Custom theme system with centralized design tokens in `lib/theme.ts` (colors, spacing, fontSize, borderRadius)
 
@@ -47,13 +47,23 @@ app/
 - Path aliases configured (`@/*` maps to project root)
 - TypeScript with strict mode enabled
 - Typed routes experimental feature enabled for type-safe navigation
-- Mock data currently used for contacts, call history, voicemails, and PBX features
+- All data (calls, voicemails, recordings, contacts, departments, queue) fetched from Supabase
+
+### Supabase Database Tables
+The app expects the following tables in Supabase:
+- `calls` - Call history (user_id, caller_number, caller_name, direction, status, duration, created_at)
+- `voicemails` - Voicemail messages (user_id, caller_number, caller_name, duration, is_read, created_at)
+- `recordings` - Call recordings (user_id, call_id, caller_number, caller_name, duration, created_at)
+- `contacts` - User contacts (user_id, name, phone_number, etc.)
+- `departments` - PBX departments (user_id, name, phone_number, description)
+- `call_queue` - Live call queue (user_id, caller_number, caller_name, department_name, created_at)
+- `user_profiles` - User profile data (user_id, business_number)
 
 ## External Dependencies
 
 ### Backend Services
 - **Authentication API**: External REST API at configurable URL for login/signup endpoints (`/api/auth/login`, `/api/auth/signup`)
-- **Supabase**: Optional integration configured via environment variables (`EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY`) for database operations including calls, voicemails, and user profiles
+- **Supabase**: Required for database operations - stores all app data including calls, voicemails, recordings, contacts, departments, and call queue. Configured via environment variables (`EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY`)
 
 ### Key Libraries
 - **expo-router**: File-based navigation
@@ -65,8 +75,8 @@ app/
 - **@expo/vector-icons**: Icon sets (Ionicons, MaterialIcons)
 
 ### Environment Configuration
-The app expects these optional environment variables:
+The app requires these environment variables:
 - `EXPO_PUBLIC_SUPABASE_URL`: Supabase project URL
 - `EXPO_PUBLIC_SUPABASE_ANON_KEY`: Supabase anonymous key
 
-When Supabase is not configured, the app operates with mock data and the custom auth API.
+The Supabase client is SSR-safe and works on both web and native platforms (iOS/Android).
