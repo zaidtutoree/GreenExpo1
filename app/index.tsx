@@ -223,7 +223,6 @@ const styles = StyleSheet.create({
     borderRadius: borderRadius.xl,
     borderWidth: 2,
     borderColor: 'transparent',
-    transition: 'all 0.2s',
   },
   inputWrapperFocused: {
     borderColor: colors.primary,
