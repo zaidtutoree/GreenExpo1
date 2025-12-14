@@ -47,6 +47,9 @@ export default function DialpadScreen() {
   };
 
   const formatNumber = (num: string) => {
+    if (num.includes('*') || num.includes('#')) {
+      return num;
+    }
     const clean = num.replace(/[^\d+]/g, '');
     if (clean.startsWith('+')) {
       const rest = clean.slice(1);

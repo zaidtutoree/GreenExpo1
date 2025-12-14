@@ -110,10 +110,10 @@ export default function HomeScreen() {
   };
 
   const overviewCards = [
-    { label: 'Total Calls', value: overview.totalCalls, icon: 'call', color: colors.primary, bg: colors.primaryLight },
-    { label: 'Missed', value: overview.missedCalls, icon: 'call', color: colors.error, bg: colors.errorLight },
-    { label: 'Voicemails', value: overview.voicemails, icon: 'recording', color: colors.info, bg: colors.infoLight },
-    { label: 'Contacts', value: overview.contacts, icon: 'people', color: colors.primary, bg: colors.primaryLight },
+    { label: 'Total Calls', value: overview.totalCalls, icon: 'call', color: colors.primary, bg: colors.primaryLight, route: '/(tabs)/activity?tab=history' },
+    { label: 'Missed', value: overview.missedCalls, icon: 'call', color: colors.error, bg: colors.errorLight, route: '/(tabs)/activity?tab=history' },
+    { label: 'Voicemails', value: overview.voicemails, icon: 'mail', color: colors.info, bg: colors.infoLight, route: '/(tabs)/activity?tab=voicemail' },
+    { label: 'Contacts', value: overview.contacts, icon: 'people', color: colors.primary, bg: colors.primaryLight, route: '/(tabs)/contacts' },
   ];
 
   return (
@@ -159,7 +159,7 @@ export default function HomeScreen() {
         <Text style={styles.sectionTitle}>OVERVIEW</Text>
         <View style={styles.overviewGrid}>
           {overviewCards.map((card, index) => (
-            <TouchableOpacity key={index} style={styles.overviewCard}>
+            <TouchableOpacity key={index} style={styles.overviewCard} onPress={() => router.push(card.route as any)}>
               <View style={[styles.overviewIcon, { backgroundColor: card.bg }]}>
                 <Ionicons name={card.icon as any} size={20} color={card.color} />
               </View>

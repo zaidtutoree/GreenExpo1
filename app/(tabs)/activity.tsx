@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { useLocalSearchParams } from 'expo-router';
 import { colors, spacing, fontSize, borderRadius, shadows } from '../../lib/theme';
 import { getSupabaseClient } from '../../lib/supabase';
 import { useAuth } from '../../contexts/AuthContext';
@@ -38,7 +39,8 @@ interface Recording {
 
 export default function ActivityScreen() {
   const { user } = useAuth();
-  const [activeTab, setActiveTab] = useState<TabType>('history');
+  const { tab } = useLocalSearchParams<{ tab?: TabType }>();
+  const [activeTab, setActiveTab] = useState<TabType>(tab || 'history');
   const [history, setHistory] = useState<CallHistory[]>([]);
   const [voicemails, setVoicemails] = useState<Voicemail[]>([]);
   const [recordings, setRecordings] = useState<Recording[]>([]);
@@ -60,7 +62,9 @@ export default function ActivityScreen() {
     } else if (days === 1) {
       return 'Yesterday';
     } else if (days < 7) {
-      return date.toLocaleDateString([], { weekday: 'short' });
+      const weekday = date.toLocaleDateString([], { weekday: 'short' });
+      const monthDay = date.toLocaleDateString([], { month: 'short', day: 'numeric' });
+      return `${weekday}, ${monthDay}`;
     } else {
       return date.toLocaleDateString([], { month: 'short', day: 'numeric' });
     }
@@ -71,6 +75,12 @@ export default function ActivityScreen() {
     { key: 'voicemail' as TabType, label: 'Voicemail', icon: 'mail-outline' },
     { key: 'recordings' as TabType, label: 'Recordings', icon: 'mic-outline' },
   ];
+
+  useEffect(() => {
+    if (tab) {
+      setActiveTab(tab);
+    }
+  }, [tab]);
 
   useEffect(() => {
     if (user) {
@@ -165,7 +175,7 @@ export default function ActivityScreen() {
         </View>
       </View>
       <TouchableOpacity style={styles.callbackBtn}>
-        <Ionicons name="call" size={18} color={colors.primary} />
+        <Ionicons name="call" size={14} color={colors.primary} />
       </TouchableOpacity>
     </TouchableOpacity>
   );
@@ -421,8 +431,8 @@ const styles = StyleSheet.create({
     borderRadius: borderRadius.sm,
   },
   callbackBtn: {
-    width: 40,
-    height: 40,
+    width: 32,
+    height: 32,
     borderRadius: borderRadius.full,
     backgroundColor: colors.primaryLight,
     justifyContent: 'center',
