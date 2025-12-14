@@ -1,25 +1,92 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity } from 'react-native';
+import React, { useState, useEffect } from 'react';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, spacing, fontSize, borderRadius } from '../../lib/theme';
+import { getSupabaseClient, isSupabaseConfigured } from '../../lib/supabase';
+import { useAuth } from '../../contexts/AuthContext';
 
 type TabType = 'departments' | 'queue';
 
-const mockDepartments = [
-  { id: '1', name: 'Sales', phone_number: '+44 20 4572 0699', description: 'Sales and new business' },
-  { id: '2', name: 'Support', phone_number: '+44 20 3949 6866', description: 'Customer support' },
-  { id: '3', name: 'Billing', phone_number: '+44 20 1234 5678', description: 'Billing inquiries' },
-];
+interface Department {
+  id: string;
+  name: string;
+  phone_number: string;
+  description: string | null;
+}
 
-const mockQueue = [
-  { id: '1', caller_number: '+44 20 9999 8888', caller_name: 'Waiting Customer', department_name: 'Sales', wait_time: 120 },
-];
+interface QueueItem {
+  id: string;
+  caller_number: string;
+  caller_name: string | null;
+  department_name: string;
+  wait_time: number;
+  created_at: string;
+}
 
 export default function PBXScreen() {
+  const { user } = useAuth();
   const [activeTab, setActiveTab] = useState<TabType>('departments');
+  const [departments, setDepartments] = useState<Department[]>([]);
+  const [queue, setQueue] = useState<QueueItem[]>([]);
+  const [loading, setLoading] = useState(true);
+
   const formatWaitTime = (s: number) => { const m = Math.floor(s / 60); return m < 1 ? 'Just now' : m === 1 ? '1 min' : `${m} mins`; };
   const tabs = [{ key: 'departments' as TabType, label: 'Departments' }, { key: 'queue' as TabType, label: 'Live Queue' }];
+
+  useEffect(() => {
+    if (user) {
+      fetchData();
+    }
+  }, [user]);
+
+  const fetchData = async () => {
+    setLoading(true);
+    await Promise.all([fetchDepartments(), fetchQueue()]);
+    setLoading(false);
+  };
+
+  const fetchDepartments = async () => {
+    const supabase = getSupabaseClient();
+    if (!supabase || !user) return;
+
+    try {
+      const { data, error } = await supabase
+        .from('departments')
+        .select('*')
+        .eq('user_id', user.id)
+        .order('name', { ascending: true });
+
+      if (!error && data) {
+        setDepartments(data);
+      }
+    } catch (error) {
+      console.log('Error fetching departments:', error);
+    }
+  };
+
+  const fetchQueue = async () => {
+    const supabase = getSupabaseClient();
+    if (!supabase || !user) return;
+
+    try {
+      const { data, error } = await supabase
+        .from('call_queue')
+        .select('*')
+        .eq('user_id', user.id)
+        .order('created_at', { ascending: true });
+
+      if (!error && data) {
+        const queueWithWaitTime = data.map(item => ({
+          ...item,
+          wait_time: Math.floor((Date.now() - new Date(item.created_at).getTime()) / 1000)
+        }));
+        setQueue(queueWithWaitTime);
+      }
+    } catch (error) {
+      console.log('Error fetching queue:', error);
+    }
+  };
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
@@ -31,28 +98,34 @@ export default function PBXScreen() {
           </TouchableOpacity>
         ))}
       </View>
-      {activeTab === 'departments' ? (
-        <FlatList
-          data={mockDepartments}
-          keyExtractor={item => item.id}
-          renderItem={({ item }) => (
-            <TouchableOpacity style={styles.listItem}>
-              <View style={styles.departmentIcon}><Ionicons name="business" size={24} color={colors.primary} /></View>
-              <View style={styles.itemInfo}>
-                <Text style={styles.itemName}>{item.name}</Text>
-                <Text style={styles.itemSubtext}>{item.phone_number}</Text>
-                {item.description && <Text style={styles.itemDescription}>{item.description}</Text>}
-              </View>
-              <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
-            </TouchableOpacity>
-          )}
-          contentContainerStyle={styles.listContent}
-        />
-      ) : mockQueue.length === 0 ? (
+      {loading ? (
+        <View style={styles.emptyContainer}><ActivityIndicator size="large" color={colors.primary} /></View>
+      ) : activeTab === 'departments' ? (
+        departments.length === 0 ? (
+          <View style={styles.emptyContainer}><Ionicons name="business-outline" size={64} color={colors.textMuted} /><Text style={styles.emptyText}>No departments configured</Text></View>
+        ) : (
+          <FlatList
+            data={departments}
+            keyExtractor={item => item.id}
+            renderItem={({ item }) => (
+              <TouchableOpacity style={styles.listItem}>
+                <View style={styles.departmentIcon}><Ionicons name="business" size={24} color={colors.primary} /></View>
+                <View style={styles.itemInfo}>
+                  <Text style={styles.itemName}>{item.name}</Text>
+                  <Text style={styles.itemSubtext}>{item.phone_number}</Text>
+                  {item.description && <Text style={styles.itemDescription}>{item.description}</Text>}
+                </View>
+                <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
+              </TouchableOpacity>
+            )}
+            contentContainerStyle={styles.listContent}
+          />
+        )
+      ) : queue.length === 0 ? (
         <View style={styles.emptyContainer}><Ionicons name="people-outline" size={64} color={colors.textMuted} /><Text style={styles.emptyText}>No calls in queue</Text></View>
       ) : (
         <FlatList
-          data={mockQueue}
+          data={queue}
           keyExtractor={item => item.id}
           renderItem={({ item }) => (
             <View style={styles.queueItem}>
