@@ -66,10 +66,6 @@ export default function DialpadScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
-      <View style={styles.header}>
-        <Text style={styles.headerTitle}>Keypad</Text>
-      </View>
-
       <View style={styles.content}>
         <View style={styles.displayContainer}>
           {number ? (
@@ -143,17 +139,6 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.surface,
-  },
-  header: {
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
-    paddingBottom: spacing.lg,
-  },
-  headerTitle: {
-    fontSize: fontSize['3xl'],
-    fontWeight: '700',
-    color: colors.text,
-    textAlign: 'center',
   },
   content: {
     flex: 1,

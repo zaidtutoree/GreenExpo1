@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, TextInput, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, TextInput, ActivityIndicator, Modal, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, spacing, fontSize, borderRadius, shadows } from '../../lib/theme';
@@ -18,6 +18,11 @@ export default function ContactsScreen() {
   const [search, setSearch] = useState('');
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [loading, setLoading] = useState(true);
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [newPhone, setNewPhone] = useState('');
+  const [newEmail, setNewEmail] = useState('');
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (user) fetchContacts();
@@ -40,6 +45,35 @@ export default function ContactsScreen() {
       console.log('Error fetching contacts:', error);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleAddContact = async () => {
+    if (!newName.trim()) {
+      Alert.alert('Error', 'Please enter a name');
+      return;
+    }
+    const supabase = getSupabaseClient();
+    if (!supabase || !user) return;
+
+    setSaving(true);
+    try {
+      const { error } = await supabase.from('profiles').insert({
+        user_id: user.id,
+        full_name: newName.trim(),
+        phone_number: newPhone.trim() || null,
+        email: newEmail.trim() || null,
+      });
+      if (error) throw error;
+      setShowAddModal(false);
+      setNewName('');
+      setNewPhone('');
+      setNewEmail('');
+      fetchContacts();
+    } catch (error: any) {
+      Alert.alert('Error', error.message || 'Failed to add contact');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -92,7 +126,7 @@ export default function ContactsScreen() {
     <SafeAreaView style={styles.container} edges={['top']}>
       <View style={styles.header}>
         <Text style={styles.headerTitle}>Contacts</Text>
-        <TouchableOpacity style={styles.addBtn}>
+        <TouchableOpacity style={styles.addBtn} onPress={() => setShowAddModal(true)}>
           <Ionicons name="add" size={24} color={colors.primary} />
         </TouchableOpacity>
       </View>
@@ -140,6 +174,69 @@ export default function ContactsScreen() {
           showsVerticalScrollIndicator={false}
         />
       )}
+
+      <Modal visible={showAddModal} animationType="slide" transparent>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Add Contact</Text>
+              <TouchableOpacity onPress={() => setShowAddModal(false)}>
+                <Ionicons name="close" size={24} color={colors.textSecondary} />
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.modalForm}>
+              <View style={styles.modalInputContainer}>
+                <Text style={styles.modalLabel}>Name *</Text>
+                <TextInput
+                  style={styles.modalInput}
+                  placeholder="Full name"
+                  placeholderTextColor={colors.textMuted}
+                  value={newName}
+                  onChangeText={setNewName}
+                />
+              </View>
+
+              <View style={styles.modalInputContainer}>
+                <Text style={styles.modalLabel}>Phone</Text>
+                <TextInput
+                  style={styles.modalInput}
+                  placeholder="Phone number"
+                  placeholderTextColor={colors.textMuted}
+                  value={newPhone}
+                  onChangeText={setNewPhone}
+                  keyboardType="phone-pad"
+                />
+              </View>
+
+              <View style={styles.modalInputContainer}>
+                <Text style={styles.modalLabel}>Email</Text>
+                <TextInput
+                  style={styles.modalInput}
+                  placeholder="Email address"
+                  placeholderTextColor={colors.textMuted}
+                  value={newEmail}
+                  onChangeText={setNewEmail}
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                />
+              </View>
+            </View>
+
+            <TouchableOpacity
+              style={[styles.saveButton, saving && styles.saveButtonDisabled]}
+              onPress={handleAddContact}
+              disabled={saving}
+            >
+              {saving ? (
+                <ActivityIndicator color={colors.white} />
+              ) : (
+                <Text style={styles.saveButtonText}>Save Contact</Text>
+              )}
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -265,5 +362,65 @@ const styles = StyleSheet.create({
     fontSize: fontSize.sm,
     color: colors.textSecondary,
     textAlign: 'center',
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'flex-end',
+  },
+  modalContent: {
+    backgroundColor: colors.surface,
+    borderTopLeftRadius: borderRadius['2xl'],
+    borderTopRightRadius: borderRadius['2xl'],
+    padding: spacing['2xl'],
+    paddingBottom: spacing['4xl'],
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: spacing.xl,
+  },
+  modalTitle: {
+    fontSize: fontSize.xl,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  modalForm: {
+    gap: spacing.lg,
+  },
+  modalInputContainer: {
+    gap: spacing.sm,
+  },
+  modalLabel: {
+    fontSize: fontSize.sm,
+    fontWeight: '600',
+    color: colors.text,
+  },
+  modalInput: {
+    height: 50,
+    backgroundColor: colors.gray[50],
+    borderRadius: borderRadius.lg,
+    paddingHorizontal: spacing.lg,
+    fontSize: fontSize.base,
+    color: colors.text,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  saveButton: {
+    height: 50,
+    backgroundColor: colors.primary,
+    borderRadius: borderRadius.lg,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginTop: spacing.xl,
+  },
+  saveButtonDisabled: {
+    opacity: 0.7,
+  },
+  saveButtonText: {
+    fontSize: fontSize.base,
+    fontWeight: '600',
+    color: colors.white,
   },
 });
