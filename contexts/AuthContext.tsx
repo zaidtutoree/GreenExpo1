@@ -1,9 +1,11 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getSupabaseClient, isSupabaseConfigured } from '../lib/supabase';
 
-const API_URL = 'https://fcceae18-dc55-4af7-ac40-90d25bfceab4-00-125ccmtgr8mxe.janeway.replit.dev';
+interface User { 
+  id: string; 
+  email: string; 
+}
 
-interface User { id: string; email: string; }
 interface AuthContextType {
   user: User | null;
   isLoading: boolean;
@@ -19,14 +21,43 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  useEffect(() => { checkAuth(); }, []);
+  useEffect(() => {
+    checkAuth();
+    
+    const supabase = getSupabaseClient();
+    if (supabase) {
+      const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+        if (session?.user) {
+          setUser({
+            id: session.user.id,
+            email: session.user.email || '',
+          });
+        } else {
+          setUser(null);
+        }
+        setIsLoading(false);
+      });
+
+      return () => {
+        subscription.unsubscribe();
+      };
+    }
+  }, []);
 
   async function checkAuth() {
     try {
-      const session = await AsyncStorage.getItem('auth_session');
-      if (session) {
-        const parsed = JSON.parse(session);
-        setUser(parsed.user);
+      const supabase = getSupabaseClient();
+      if (!supabase) {
+        setIsLoading(false);
+        return;
+      }
+
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session?.user) {
+        setUser({
+          id: session.user.id,
+          email: session.user.email || '',
+        });
       }
     } catch (error) {
       console.error('Auth check failed:', error);
@@ -36,31 +67,56 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   async function login(email: string, password: string) {
-    const response = await fetch(`${API_URL}/api/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password }),
+    const supabase = getSupabaseClient();
+    if (!supabase) {
+      throw new Error('Supabase is not configured');
+    }
+
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email,
+      password,
     });
-    if (!response.ok) throw new Error('Login failed');
-    const { session } = await response.json();
-    await AsyncStorage.setItem('auth_session', JSON.stringify(session));
-    setUser(session.user);
+
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    if (data.user) {
+      setUser({
+        id: data.user.id,
+        email: data.user.email || '',
+      });
+    }
   }
 
   async function signup(email: string, password: string) {
-    const response = await fetch(`${API_URL}/api/auth/signup`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password }),
+    const supabase = getSupabaseClient();
+    if (!supabase) {
+      throw new Error('Supabase is not configured');
+    }
+
+    const { data, error } = await supabase.auth.signUp({
+      email,
+      password,
     });
-    if (!response.ok) throw new Error('Signup failed');
-    const { session } = await response.json();
-    await AsyncStorage.setItem('auth_session', JSON.stringify(session));
-    setUser(session.user);
+
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    if (data.user) {
+      setUser({
+        id: data.user.id,
+        email: data.user.email || '',
+      });
+    }
   }
 
   async function logout() {
-    await AsyncStorage.removeItem('auth_session');
+    const supabase = getSupabaseClient();
+    if (supabase) {
+      await supabase.auth.signOut();
+    }
     setUser(null);
   }
 
