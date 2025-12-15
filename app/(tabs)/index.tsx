@@ -140,7 +140,7 @@ export default function HomeScreen() {
 
   const stats: Stats = {
     totalCalls: callHistory.length,
-    missedCalls: callHistory.filter((c: CallRecord) => c.direction === 'missed').length,
+    missedCalls: callHistory.filter((c: CallRecord) => c.direction === 'missed' || c.status === 'missed').length,
     totalVoicemails: voicemails.length,
     totalContacts: contacts.length,
   };
@@ -288,7 +288,7 @@ export default function HomeScreen() {
             <View style={styles.recentList}>
               {recentCalls.map((call: CallRecord) => {
                 const phoneNumber = call.direction === 'outbound' ? call.to_number : call.from_number;
-                const isMissed = call.direction === 'missed';
+                const isMissed = call.direction === 'missed' || call.status === 'missed';
                 const initials = phoneNumber ? phoneNumber.slice(0, 2) : 'UN';
 
                 return (
@@ -313,8 +313,8 @@ export default function HomeScreen() {
                         {formatPhoneNumber(phoneNumber)}
                       </Text>
                       <Text style={styles.callMeta}>
-                        {call.direction === 'outbound' ? 'Outgoing' : 
-                         call.direction === 'inbound' ? 'Incoming' : 'Missed'} • {' '}
+                        {isMissed ? 'Missed' : 
+                         call.direction === 'outbound' ? 'Outgoing' : 'Incoming'} • {' '}
                         {formatDistanceToNow(new Date(call.created_at), { addSuffix: true })}
                       </Text>
                     </View>
