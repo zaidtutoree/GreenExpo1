@@ -109,83 +109,194 @@ export default function HomeScreen() {
     return email.substring(0, 2).toUpperCase();
   };
 
+  const getGreeting = () => {
+    const hour = new Date().getHours();
+    if (hour < 12) return 'Good morning';
+    if (hour < 18) return 'Good afternoon';
+    return 'Good evening';
+  };
+
   const overviewCards = [
-    { label: 'Total Calls', value: overview.totalCalls, icon: 'call', color: colors.primary, bg: colors.primaryLight, route: '/(tabs)/activity?tab=history' },
-    { label: 'Missed', value: overview.missedCalls, icon: 'call', color: colors.error, bg: colors.errorLight, route: '/(tabs)/activity?tab=history' },
-    { label: 'Voicemails', value: overview.voicemails, icon: 'mail', color: colors.info, bg: colors.infoLight, route: '/(tabs)/activity?tab=voicemail' },
-    { label: 'Contacts', value: overview.contacts, icon: 'people', color: colors.primary, bg: colors.primaryLight, route: '/(tabs)/contacts' },
+    { 
+      label: 'Total Calls', 
+      value: overview.totalCalls, 
+      icon: 'phone-portrait-outline', 
+      color: colors.primary,
+      bgColor: colors.primaryLight,
+      route: '/(tabs)/activity?tab=history' 
+    },
+    { 
+      label: 'Missed', 
+      value: overview.missedCalls, 
+      icon: 'phone-portrait-outline', 
+      color: colors.error,
+      bgColor: colors.errorLight,
+      route: '/(tabs)/activity?tab=history' 
+    },
+    { 
+      label: 'Voicemails', 
+      value: overview.voicemails, 
+      icon: 'mail-outline', 
+      color: colors.info,
+      bgColor: colors.infoLight,
+      route: '/(tabs)/activity?tab=voicemail' 
+    },
+    { 
+      label: 'Contacts', 
+      value: overview.contacts, 
+      icon: 'people-outline', 
+      color: '#10b981',
+      bgColor: '#d1fae5',
+      route: '/(tabs)/contacts' 
+    },
+  ];
+
+  const quickActions = [
+    {
+      title: 'Make a Call',
+      subtitle: 'Start a new call',
+      icon: 'call-outline',
+      color: colors.primary,
+      bgColor: colors.primaryLight,
+      route: '/(tabs)/dialpad'
+    },
+    {
+      title: 'Recent Activity',
+      subtitle: 'View call history',
+      icon: 'time-outline',
+      color: colors.info,
+      bgColor: colors.infoLight,
+      route: '/(tabs)/activity'
+    },
+    {
+      title: 'My Contacts',
+      subtitle: 'Manage contacts',
+      icon: 'people-outline',
+      color: '#10b981',
+      bgColor: '#d1fae5',
+      route: '/(tabs)/contacts'
+    },
+    {
+      title: 'PBX Settings',
+      subtitle: 'Configure your system',
+      icon: 'settings-outline',
+      color: '#8b5cf6',
+      bgColor: '#ede9fe',
+      route: '/(tabs)/pbx'
+    },
   ];
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      <View style={styles.header}>
-        <View style={styles.headerLeft}>
-          <View style={styles.avatar}>
-            <Text style={styles.avatarText}>{getInitials(user?.email || '')}</Text>
+      {/* Modern Header */}
+      <View style={styles.headerContainer}>
+        <View style={styles.header}>
+          <View style={styles.headerLeft}>
+            <View style={styles.avatar}>
+              <Text style={styles.avatarText}>{getInitials(user?.email || '')}</Text>
+            </View>
+            <View style={styles.headerInfo}>
+              <Text style={styles.greeting}>{getGreeting()}</Text>
+              <Text style={styles.userName} numberOfLines={1}>
+                {user?.email?.split('@')[0] || 'User'}
+              </Text>
+            </View>
           </View>
-          <View style={styles.headerInfo}>
-            <Text style={styles.greeting}>Welcome back</Text>
-            <Text style={styles.email} numberOfLines={1}>{user?.email || 'User'}</Text>
-          </View>
+          <TouchableOpacity onPress={handleLogout} style={styles.logoutButton}>
+            <Ionicons name="log-out-outline" size={22} color={colors.textSecondary} />
+          </TouchableOpacity>
         </View>
-        <TouchableOpacity onPress={handleLogout} style={styles.logoutButton}>
-          <Ionicons name="log-out-outline" size={22} color={colors.textSecondary} />
-        </TouchableOpacity>
       </View>
 
       <ScrollView
         style={styles.content}
         showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
+        refreshControl={
+          <RefreshControl 
+            refreshing={refreshing} 
+            onRefresh={onRefresh} 
+            tintColor={colors.primary} 
+          />
+        }
       >
-        <View style={styles.phoneCard}>
-          <View style={styles.phoneIconWrapper}>
-            <Ionicons name="call" size={28} color={colors.primary} />
+        {/* Hero Business Number Card */}
+        <View style={styles.heroCard}>
+          <View style={styles.phoneNumberSection}>
+            <View style={styles.phoneIconWrapper}>
+              <Ionicons name="business-outline" size={32} color={colors.primary} />
+            </View>
+            <Text style={styles.businessLabel}>Your Business Line</Text>
+            <Text style={styles.businessNumber}>{userProfile.businessNumber}</Text>
           </View>
-          <Text style={styles.phoneLabel}>YOUR BUSINESS NUMBER</Text>
-          <Text style={styles.phoneNumber}>{userProfile.businessNumber}</Text>
-          <View style={styles.phoneActions}>
-            <TouchableOpacity style={styles.makeCallBtn} onPress={() => router.push('/(tabs)/dialpad')}>
-              <Ionicons name="call" size={18} color={colors.white} />
-              <Text style={styles.makeCallText}>Make Call</Text>
+
+          <View style={styles.heroActions}>
+            <TouchableOpacity 
+              style={styles.primaryActionButton}
+              onPress={() => router.push('/(tabs)/dialpad')}
+              activeOpacity={0.7}
+            >
+              <Ionicons name="call" size={20} color={colors.white} />
+              <Text style={styles.primaryActionText}>Make Call</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.contactsBtn} onPress={() => router.push('/(tabs)/contacts')}>
-              <Ionicons name="people-outline" size={18} color={colors.text} />
-              <Text style={styles.contactsBtnText}>Contacts</Text>
+
+            <TouchableOpacity 
+              style={styles.secondaryActionButton}
+              onPress={() => router.push('/(tabs)/contacts')}
+              activeOpacity={0.7}
+            >
+              <Ionicons name="people-outline" size={20} color={colors.text} />
+              <Text style={styles.secondaryActionText}>Contacts</Text>
             </TouchableOpacity>
           </View>
         </View>
 
-        <Text style={styles.sectionTitle}>OVERVIEW</Text>
-        <View style={styles.overviewGrid}>
-          {overviewCards.map((card, index) => (
-            <TouchableOpacity key={index} style={styles.overviewCard} onPress={() => router.push(card.route as any)}>
-              <View style={[styles.overviewIcon, { backgroundColor: card.bg }]}>
-                <Ionicons name={card.icon as any} size={20} color={card.color} />
-              </View>
-              <Text style={styles.overviewValue}>{card.value}</Text>
-              <Text style={styles.overviewLabel}>{card.label}</Text>
-            </TouchableOpacity>
-          ))}
+        {/* Overview Stats Grid */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Overview</Text>
+          <View style={styles.statsGrid}>
+            {overviewCards.map((card, index) => (
+              <TouchableOpacity 
+                key={index} 
+                style={styles.statCard}
+                onPress={() => router.push(card.route as any)}
+                activeOpacity={0.7}
+              >
+                <View style={[styles.statIcon, { backgroundColor: card.bgColor }]}>
+                  <Ionicons name={card.icon as any} size={28} color={card.color} />
+                </View>
+                <Text style={styles.statValue}>{card.value}</Text>
+                <Text style={styles.statLabel}>{card.label}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
         </View>
 
-        <Text style={styles.sectionTitle}>QUICK ACTIONS</Text>
-        <View style={styles.quickActions}>
-          <TouchableOpacity style={styles.quickAction} onPress={() => router.push('/(tabs)/activity')}>
-            <View style={[styles.quickActionIcon, { backgroundColor: colors.infoLight }]}>
-              <Ionicons name="time" size={22} color={colors.info} />
-            </View>
-            <Text style={styles.quickActionText}>View Activity</Text>
-            <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.quickAction} onPress={() => router.push('/(tabs)/pbx')}>
-            <View style={[styles.quickActionIcon, { backgroundColor: colors.primaryLight }]}>
-              <Ionicons name="business" size={22} color={colors.primary} />
-            </View>
-            <Text style={styles.quickActionText}>PBX Settings</Text>
-            <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
-          </TouchableOpacity>
+        {/* Quick Actions */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Quick Actions</Text>
+          <View style={styles.actionsList}>
+            {quickActions.map((action, index) => (
+              <TouchableOpacity
+                key={index}
+                style={styles.actionCard}
+                onPress={() => router.push(action.route as any)}
+                activeOpacity={0.7}
+              >
+                <View style={[styles.actionIcon, { backgroundColor: action.bgColor }]}>
+                  <Ionicons name={action.icon as any} size={26} color={action.color} />
+                </View>
+                <View style={styles.actionTextContainer}>
+                  <Text style={styles.actionTitle}>{action.title}</Text>
+                  <Text style={styles.actionSubtitle}>{action.subtitle}</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
+              </TouchableOpacity>
+            ))}
+          </View>
         </View>
+
+        {/* Bottom Spacing */}
+        <View style={{ height: 100 }} />
       </ScrollView>
     </SafeAreaView>
   );
@@ -196,13 +307,19 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.background,
   },
+  headerContainer: {
+    backgroundColor: colors.surface,
+    paddingBottom: spacing.lg,
+    borderBottomLeftRadius: borderRadius['2xl'],
+    borderBottomRightRadius: borderRadius['2xl'],
+    ...shadows.sm,
+  },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-    backgroundColor: colors.surface,
+    paddingTop: spacing.md,
   },
   headerLeft: {
     flexDirection: 'row',
@@ -210,152 +327,163 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   avatar: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 52,
+    height: 52,
+    borderRadius: 26,
     backgroundColor: colors.primary,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: spacing.md,
   },
   avatarText: {
-    fontSize: fontSize.base,
-    fontWeight: '600',
+    fontSize: fontSize.lg,
+    fontWeight: '700',
     color: colors.white,
   },
   headerInfo: {
     flex: 1,
   },
   greeting: {
-    fontSize: fontSize.xs,
+    fontSize: fontSize.sm,
     color: colors.textSecondary,
+    marginBottom: 2,
+    fontWeight: '500',
   },
-  email: {
-    fontSize: fontSize.base,
-    fontWeight: '600',
+  userName: {
+    fontSize: fontSize.xl,
+    fontWeight: '700',
     color: colors.text,
   },
   logoutButton: {
-    width: 40,
-    height: 40,
-    borderRadius: borderRadius.full,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     backgroundColor: colors.gray[100],
     justifyContent: 'center',
     alignItems: 'center',
   },
   content: {
     flex: 1,
-    padding: spacing.lg,
   },
-  phoneCard: {
+  heroCard: {
+    marginHorizontal: spacing.lg,
+    marginTop: spacing.xl,
     backgroundColor: colors.surface,
     borderRadius: borderRadius['2xl'],
-    padding: spacing['2xl'],
-    alignItems: 'center',
-    marginBottom: spacing.xl,
+    padding: spacing.xl,
     ...shadows.md,
   },
+  phoneNumberSection: {
+    alignItems: 'center',
+    paddingVertical: spacing.md,
+    marginBottom: spacing.lg,
+  },
   phoneIconWrapper: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
+    width: 72,
+    height: 72,
+    borderRadius: 36,
     backgroundColor: colors.primaryLight,
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: spacing.md,
   },
-  phoneLabel: {
-    fontSize: fontSize.xs,
+  businessLabel: {
+    fontSize: fontSize.sm,
     color: colors.textSecondary,
-    letterSpacing: 1.5,
     marginBottom: spacing.xs,
-    fontWeight: '500',
+    textTransform: 'uppercase',
+    letterSpacing: 1.2,
+    fontWeight: '600',
   },
-  phoneNumber: {
-    fontSize: fontSize['2xl'],
-    fontWeight: '700',
+  businessNumber: {
+    fontSize: fontSize['3xl'],
+    fontWeight: '800',
     color: colors.text,
-    marginBottom: spacing.xl,
-    letterSpacing: 0.5,
+    letterSpacing: 1,
   },
-  phoneActions: {
+  heroActions: {
     flexDirection: 'row',
     gap: spacing.md,
   },
-  makeCallBtn: {
+  primaryActionButton: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     backgroundColor: colors.primary,
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.xl,
-    borderRadius: borderRadius.full,
+    paddingVertical: spacing.lg,
+    borderRadius: borderRadius.xl,
     gap: spacing.sm,
     ...shadows.sm,
   },
-  makeCallText: {
+  primaryActionText: {
     color: colors.white,
-    fontWeight: '600',
-    fontSize: fontSize.sm,
+    fontSize: fontSize.base,
+    fontWeight: '700',
   },
-  contactsBtn: {
+  secondaryActionButton: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: colors.surface,
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.xl,
-    borderRadius: borderRadius.full,
+    justifyContent: 'center',
+    backgroundColor: colors.gray[100],
+    paddingVertical: spacing.lg,
+    borderRadius: borderRadius.xl,
+    gap: spacing.sm,
     borderWidth: 1.5,
     borderColor: colors.border,
-    gap: spacing.sm,
   },
-  contactsBtnText: {
+  secondaryActionText: {
     color: colors.text,
+    fontSize: fontSize.base,
     fontWeight: '600',
-    fontSize: fontSize.sm,
+  },
+  section: {
+    marginTop: spacing['2xl'],
+    paddingHorizontal: spacing.lg,
   },
   sectionTitle: {
-    fontSize: fontSize.xs,
-    fontWeight: '600',
-    color: colors.textSecondary,
-    letterSpacing: 1,
+    fontSize: fontSize.lg,
+    fontWeight: '700',
+    color: colors.text,
     marginBottom: spacing.md,
   },
-  overviewGrid: {
+  statsGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: spacing.md,
-    marginBottom: spacing.xl,
   },
-  overviewCard: {
+  statCard: {
     width: '47.5%',
     backgroundColor: colors.surface,
     borderRadius: borderRadius.xl,
     padding: spacing.lg,
+    alignItems: 'flex-start',
     ...shadows.sm,
   },
-  overviewIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: borderRadius.lg,
+  statIcon: {
+    width: 56,
+    height: 56,
+    borderRadius: borderRadius.xl,
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: spacing.sm,
+    marginBottom: spacing.md,
   },
-  overviewValue: {
-    fontSize: fontSize['2xl'],
-    fontWeight: '700',
+  statValue: {
+    fontSize: fontSize['3xl'],
+    fontWeight: '800',
     color: colors.text,
     marginBottom: spacing.xs,
   },
-  overviewLabel: {
+  statLabel: {
     fontSize: fontSize.sm,
     color: colors.textSecondary,
+    fontWeight: '500',
   },
-  quickActions: {
+  actionsList: {
     gap: spacing.md,
-    marginBottom: spacing['3xl'],
   },
-  quickAction: {
+  actionCard: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: colors.surface,
@@ -363,18 +491,25 @@ const styles = StyleSheet.create({
     padding: spacing.lg,
     ...shadows.sm,
   },
-  quickActionIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: borderRadius.lg,
+  actionIcon: {
+    width: 56,
+    height: 56,
+    borderRadius: borderRadius.xl,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: spacing.md,
   },
-  quickActionText: {
+  actionTextContainer: {
     flex: 1,
+  },
+  actionTitle: {
     fontSize: fontSize.base,
-    fontWeight: '600',
+    fontWeight: '700',
     color: colors.text,
+    marginBottom: 2,
+  },
+  actionSubtitle: {
+    fontSize: fontSize.sm,
+    color: colors.textSecondary,
   },
 });
