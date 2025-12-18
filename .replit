@@ -106,3 +106,8 @@ expertMode = true
 [deployment]
 deploymentTarget = "autoscale"
 run = ["npx", "tsx", "server/index.ts"]
+
+[userenv]
+
+[userenv.shared]
+TWILIO_TWIML_APP_SID = "APa8d70db300e8977c5bde3ed71a4ee474"
