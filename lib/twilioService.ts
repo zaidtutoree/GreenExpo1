@@ -1,43 +1,30 @@
-import { getSupabaseClient, isSupabaseConfigured } from './supabase';
+import Constants from 'expo-constants';
+
+const TOKEN_SERVER_URL = Constants.expoConfig?.extra?.tokenServerUrl || 
+  process.env.EXPO_PUBLIC_TOKEN_SERVER_URL ||
+  'https://6ccc14cc-38bc-42da-abff-ae3fa36352ed-00-1rle3ohqi33o4.picard.replit.dev';
 
 interface TwilioTokenResponse {
   token: string;
   identity: string;
   expiresIn: number;
-  phoneNumber: string | null;
 }
 
-export async function getTwilioAccessToken(): Promise<TwilioTokenResponse | null> {
-  if (!isSupabaseConfigured) {
-    console.error('Supabase not configured');
-    return null;
-  }
-
-  const supabase = getSupabaseClient();
-  if (!supabase) {
-    console.error('Supabase client not available');
-    return null;
-  }
-
+export async function getTwilioAccessToken(identity?: string): Promise<TwilioTokenResponse | null> {
   try {
-    const { data: { session } } = await supabase.auth.getSession();
+    const url = new URL('/api/token', TOKEN_SERVER_URL);
+    if (identity) {
+      url.searchParams.set('identity', identity);
+    }
+
+    const response = await fetch(url.toString());
     
-    if (!session) {
-      console.error('No active session');
+    if (!response.ok) {
+      console.error('Failed to fetch Twilio token:', response.status);
       return null;
     }
 
-    const { data, error } = await supabase.functions.invoke('twilio-token', {
-      headers: {
-        Authorization: `Bearer ${session.access_token}`,
-      },
-    });
-
-    if (error) {
-      console.error('Error fetching Twilio token:', error);
-      return null;
-    }
-
+    const data = await response.json();
     return data as TwilioTokenResponse;
   } catch (error) {
     console.error('Error getting Twilio access token:', error);
@@ -47,17 +34,18 @@ export async function getTwilioAccessToken(): Promise<TwilioTokenResponse | null
 
 export async function refreshTokenIfNeeded(
   currentToken: string | null,
-  tokenExpiry: Date | null
+  tokenExpiry: Date | null,
+  identity?: string
 ): Promise<TwilioTokenResponse | null> {
   if (!currentToken || !tokenExpiry) {
-    return getTwilioAccessToken();
+    return getTwilioAccessToken(identity);
   }
 
   const now = new Date();
   const bufferTime = 5 * 60 * 1000;
   
   if (tokenExpiry.getTime() - now.getTime() < bufferTime) {
-    return getTwilioAccessToken();
+    return getTwilioAccessToken(identity);
   }
 
   return null;

@@ -5,6 +5,10 @@ modules = ["nodejs-22", "postgresql-16"]
 channel = "stable-24_05"
 
 [[ports]]
+localPort = 3001
+externalPort = 3003
+
+[[ports]]
 localPort = 5000
 externalPort = 80
 
@@ -68,6 +72,10 @@ author = "agent"
 task = "workflow.run"
 args = "Expo Dev Server"
 
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "Twilio Token Server"
+
 [[workflows.workflow]]
 name = "Expo Dev Server"
 author = "agent"
@@ -79,6 +87,18 @@ outputType = "webview"
 task = "shell.exec"
 args = "npx expo start --web --port 5000 --tunnel"
 waitForPort = 5000
+
+[[workflows.workflow]]
+name = "Twilio Token Server"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "npx tsx server/index.ts"
+waitForPort = 3001
+
+[workflows.workflow.metadata]
+outputType = "console"
 
 [agent]
 expertMode = true
