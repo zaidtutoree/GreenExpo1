@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Alert, Dimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
+import { useCall } from '../../contexts/CallContext';
 import { colors, spacing, fontSize, borderRadius, shadows } from '../../lib/theme';
 
 const { width } = Dimensions.get('window');
@@ -24,6 +26,7 @@ const dialPadButtons = [
 
 export default function DialpadScreen() {
   const [number, setNumber] = useState('');
+  const { startCall } = useCall();
 
   const handleDigit = (digit: string) => {
     if (number.length < 15) setNumber(prev => prev + digit);
@@ -43,7 +46,9 @@ export default function DialpadScreen() {
       Alert.alert('Invalid Number', 'Please enter a valid phone number');
       return;
     }
-    Alert.alert('Calling', `Dialing ${formatNumber(number)}...`);
+    startCall(number);
+    router.push('/call-screen');
+    setNumber('');
   };
 
   const formatNumber = (num: string) => {

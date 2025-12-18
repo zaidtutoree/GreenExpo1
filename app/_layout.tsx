@@ -1,5 +1,6 @@
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { AuthProvider, useAuth } from '../contexts/AuthContext';
+import { CallProvider } from '../contexts/CallContext';
 import { useEffect } from 'react';
 
 function RootLayoutNav() {
@@ -23,6 +24,13 @@ function RootLayoutNav() {
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="index" />
       <Stack.Screen name="(tabs)" />
+      <Stack.Screen 
+        name="call-screen" 
+        options={{ 
+          presentation: 'fullScreenModal',
+          animation: 'slide_from_bottom',
+        }} 
+      />
     </Stack>
   );
 }
@@ -30,7 +38,9 @@ function RootLayoutNav() {
 export default function RootLayout() {
   return (
     <AuthProvider>
-      <RootLayoutNav />
+      <CallProvider>
+        <RootLayoutNav />
+      </CallProvider>
     </AuthProvider>
   );
 }
