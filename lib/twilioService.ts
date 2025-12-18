@@ -2,7 +2,7 @@ import Constants from 'expo-constants';
 
 const TOKEN_SERVER_URL = Constants.expoConfig?.extra?.tokenServerUrl || 
   process.env.EXPO_PUBLIC_TOKEN_SERVER_URL ||
-  'https://6ccc14cc-38bc-42da-abff-ae3fa36352ed-00-1rle3ohqi33o4.picard.replit.dev';
+  'https://expo--zaidsafaa.replit.app';
 
 interface TwilioTokenResponse {
   token: string;
