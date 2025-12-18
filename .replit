@@ -102,3 +102,7 @@ outputType = "console"
 
 [agent]
 expertMode = true
+
+[deployment]
+deploymentTarget = "autoscale"
+run = ["npx", "tsx", "server/index.ts"]
