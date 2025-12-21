@@ -45,7 +45,18 @@
           "resizeMode": "contain",
           "backgroundColor": "#00D47E"
         }
-      ]
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "minSdkVersion": 24,
+            "compileSdkVersion": 34,
+            "targetSdkVersion": 34
+          }
+        }
+      ],
+      "./plugins/withTwilioVoice.js"
     ],
     "experiments": {
       "typedRoutes": true
