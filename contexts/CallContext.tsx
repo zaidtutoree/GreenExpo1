@@ -1,4 +1,19 @@
 import React, { createContext, useContext, useState, useCallback, useRef, useEffect } from 'react';
+import { Platform } from 'react-native';
+import { getTwilioAccessToken } from '../lib/twilioService';
+
+let Voice: any = null;
+let Call: any = null;
+
+if (Platform.OS !== 'web') {
+  try {
+    const TwilioVoice = require('@twilio/voice-react-native-sdk');
+    Voice = TwilioVoice.Voice;
+    Call = TwilioVoice.Call;
+  } catch (e) {
+    console.log('Twilio Voice SDK not available on this platform');
+  }
+}
 
 export type CallStatus = 'idle' | 'connecting' | 'ringing' | 'connected' | 'on_hold' | 'ended';
 export type CallDirection = 'outbound' | 'inbound';
@@ -24,6 +39,7 @@ interface CallContextType {
   sendDTMF: (digit: string) => void;
   transferCall: (targetNumber: string) => void;
   incomingCall: (phoneNumber: string, callerName?: string) => void;
+  isInitialized: boolean;
 }
 
 const initialCallState: CallState = {
@@ -41,7 +57,64 @@ const CallContext = createContext<CallContextType | undefined>(undefined);
 
 export function CallProvider({ children }: { children: React.ReactNode }) {
   const [callState, setCallState] = useState<CallState>(initialCallState);
+  const [isInitialized, setIsInitialized] = useState(false);
   const durationInterval = useRef<ReturnType<typeof setInterval> | null>(null);
+  const voiceRef = useRef<any>(null);
+  const activeCallRef = useRef<any>(null);
+
+  useEffect(() => {
+    initializeTwilio();
+    return () => {
+      if (durationInterval.current) {
+        clearInterval(durationInterval.current);
+      }
+    };
+  }, []);
+
+  const initializeTwilio = async () => {
+    if (Platform.OS === 'web' || !Voice) {
+      console.log('Twilio Voice not available on web');
+      setIsInitialized(true);
+      return;
+    }
+
+    try {
+      voiceRef.current = new Voice();
+
+      voiceRef.current.on('callInvite', (callInvite: any) => {
+        console.log('Incoming call:', callInvite);
+        setCallState({
+          status: 'ringing',
+          direction: 'inbound',
+          phoneNumber: callInvite.from || 'Unknown',
+          callerName: callInvite.customParameters?.callerName || null,
+          duration: 0,
+          isMuted: false,
+          isOnHold: false,
+          startTime: null,
+        });
+      });
+
+      voiceRef.current.on('registered', () => {
+        console.log('Twilio Voice registered');
+      });
+
+      voiceRef.current.on('error', (error: any) => {
+        console.error('Twilio Voice error:', error);
+      });
+
+      const tokenData = await getTwilioAccessToken();
+      if (tokenData?.token) {
+        await voiceRef.current.register(tokenData.token);
+        console.log('Twilio Voice initialized and registered');
+      }
+
+      setIsInitialized(true);
+    } catch (error) {
+      console.error('Failed to initialize Twilio Voice:', error);
+      setIsInitialized(true);
+    }
+  };
 
   useEffect(() => {
     if (callState.status === 'connected' && callState.startTime) {
@@ -65,7 +138,7 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
     };
   }, [callState.status, callState.startTime]);
 
-  const startCall = useCallback((phoneNumber: string, callerName?: string) => {
+  const startCall = useCallback(async (phoneNumber: string, callerName?: string) => {
     setCallState({
       status: 'connecting',
       direction: 'outbound',
@@ -77,20 +150,56 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
       startTime: null,
     });
 
-    setTimeout(() => {
-      setCallState(prev => ({
-        ...prev,
-        status: 'ringing',
-      }));
-    }, 1000);
+    if (Platform.OS === 'web' || !voiceRef.current) {
+      setTimeout(() => {
+        setCallState(prev => ({ ...prev, status: 'ringing' }));
+      }, 1000);
+      setTimeout(() => {
+        setCallState(prev => ({ ...prev, status: 'connected', startTime: new Date() }));
+      }, 3000);
+      return;
+    }
 
-    setTimeout(() => {
-      setCallState(prev => ({
-        ...prev,
-        status: 'connected',
-        startTime: new Date(),
-      }));
-    }, 3000);
+    try {
+      const tokenData = await getTwilioAccessToken();
+      if (!tokenData?.token) {
+        console.error('Failed to get Twilio token');
+        setCallState(initialCallState);
+        return;
+      }
+
+      const call = await voiceRef.current.connect(tokenData.token, {
+        params: {
+          To: phoneNumber,
+        },
+      });
+
+      activeCallRef.current = call;
+
+      call.on('ringing', () => {
+        setCallState(prev => ({ ...prev, status: 'ringing' }));
+      });
+
+      call.on('connected', () => {
+        setCallState(prev => ({ ...prev, status: 'connected', startTime: new Date() }));
+      });
+
+      call.on('disconnected', () => {
+        setCallState(prev => ({ ...prev, status: 'ended' }));
+        setTimeout(() => setCallState(initialCallState), 500);
+        activeCallRef.current = null;
+      });
+
+      call.on('connectFailure', (error: any) => {
+        console.error('Call connect failure:', error);
+        setCallState(initialCallState);
+        activeCallRef.current = null;
+      });
+
+    } catch (error) {
+      console.error('Failed to start call:', error);
+      setCallState(initialCallState);
+    }
   }, []);
 
   const incomingCall = useCallback((phoneNumber: string, callerName?: string) => {
@@ -106,41 +215,88 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
-  const answerCall = useCallback(() => {
-    setCallState(prev => ({
-      ...prev,
-      status: 'connected',
-      startTime: new Date(),
-    }));
+  const answerCall = useCallback(async () => {
+    if (activeCallRef.current) {
+      try {
+        await activeCallRef.current.accept();
+        setCallState(prev => ({
+          ...prev,
+          status: 'connected',
+          startTime: new Date(),
+        }));
+      } catch (error) {
+        console.error('Failed to answer call:', error);
+      }
+    } else {
+      setCallState(prev => ({
+        ...prev,
+        status: 'connected',
+        startTime: new Date(),
+      }));
+    }
   }, []);
 
-  const endCall = useCallback(() => {
-    setCallState(prev => ({
-      ...prev,
-      status: 'ended',
-    }));
+  const endCall = useCallback(async () => {
+    setCallState(prev => ({ ...prev, status: 'ended' }));
+
+    if (activeCallRef.current) {
+      try {
+        await activeCallRef.current.disconnect();
+      } catch (error) {
+        console.error('Failed to end call:', error);
+      }
+      activeCallRef.current = null;
+    }
 
     setTimeout(() => {
       setCallState(initialCallState);
     }, 500);
   }, []);
 
-  const toggleMute = useCallback(() => {
-    setCallState(prev => ({
-      ...prev,
-      isMuted: !prev.isMuted,
-    }));
-  }, []);
+  const toggleMute = useCallback(async () => {
+    if (activeCallRef.current) {
+      try {
+        const newMuteState = !callState.isMuted;
+        await activeCallRef.current.mute(newMuteState);
+        setCallState(prev => ({ ...prev, isMuted: newMuteState }));
+      } catch (error) {
+        console.error('Failed to toggle mute:', error);
+      }
+    } else {
+      setCallState(prev => ({ ...prev, isMuted: !prev.isMuted }));
+    }
+  }, [callState.isMuted]);
 
-  const toggleHold = useCallback(() => {
-    setCallState(prev => ({
-      ...prev,
-      isOnHold: !prev.isOnHold,
-      status: prev.isOnHold ? 'connected' : 'on_hold',
-    }));
-  }, []);
+  const toggleHold = useCallback(async () => {
+    if (activeCallRef.current) {
+      try {
+        const newHoldState = !callState.isOnHold;
+        await activeCallRef.current.hold(newHoldState);
+        setCallState(prev => ({
+          ...prev,
+          isOnHold: newHoldState,
+          status: newHoldState ? 'on_hold' : 'connected',
+        }));
+      } catch (error) {
+        console.error('Failed to toggle hold:', error);
+      }
+    } else {
+      setCallState(prev => ({
+        ...prev,
+        isOnHold: !prev.isOnHold,
+        status: prev.isOnHold ? 'connected' : 'on_hold',
+      }));
+    }
+  }, [callState.isOnHold]);
 
-  const sendDTMF = useCallback((digit: string) => {
+  const sendDTMF = useCallback(async (digit: string) => {
+    if (activeCallRef.current) {
+      try {
+        await activeCallRef.current.sendDigits(digit);
+      } catch (error) {
+        console.error('Failed to send DTMF:', error);
+      }
+    }
     console.log('Sending DTMF:', digit);
   }, []);
 
@@ -160,6 +316,7 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
         sendDTMF,
         transferCall,
         incomingCall,
+        isInitialized,
       }}
     >
       {children}
