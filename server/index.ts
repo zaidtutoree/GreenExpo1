@@ -1,81 +1,37 @@
 import express from 'express';
 import cors from 'cors';
-import twilio from 'twilio';
 
 const app = express();
 app.use(cors());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-const accountSid = process.env.TWILIO_ACCOUNT_SID;
-const apiKeySid = process.env.TWILIO_API_KEY_SID;
-const apiKeySecret = process.env.TWILIO_API_KEY_SECRET;
-const authToken = process.env.TWILIO_AUTH_TOKEN;
+const telnyxSipUsername = process.env.TELNYX_SIP_USERNAME;
+const telnyxSipPassword = process.env.TELNYX_SIP_PASSWORD;
+const telnyxCallerIdNumber = process.env.TELNYX_CALLER_ID_NUMBER;
 
-const AccessToken = twilio.jwt.AccessToken;
-const VoiceGrant = AccessToken.VoiceGrant;
-const VoiceResponse = twilio.twiml.VoiceResponse;
-
-app.get('/api/token', (req, res) => {
-  const identity = req.query.identity as string || 'user';
-  
-  if (!accountSid || !apiKeySid || !apiKeySecret) {
-    return res.status(500).json({ error: 'Twilio credentials not configured' });
+app.get('/telnyx-credentials', (req, res) => {
+  if (!telnyxSipUsername || !telnyxSipPassword) {
+    return res.status(500).json({ error: 'Telnyx credentials not configured' });
   }
 
-  try {
-    const accessToken = new AccessToken(
-      accountSid,
-      apiKeySid,
-      apiKeySecret,
-      { identity, ttl: 3600 }
-    );
-
-    const voiceGrant = new VoiceGrant({
-      outgoingApplicationSid: process.env.TWILIO_TWIML_APP_SID,
-      incomingAllow: true,
-    });
-
-    accessToken.addGrant(voiceGrant);
-
-    res.json({
-      token: accessToken.toJwt(),
-      identity: identity,
-      expiresIn: 3600,
-    });
-  } catch (error) {
-    console.error('Token generation error:', error);
-    res.status(500).json({ error: 'Failed to generate token' });
-  }
-});
-
-app.post('/api/voice', (req, res) => {
-  const to = req.body.To;
-  const callerId = req.body.CallerId || req.body.From;
-
-  const response = new VoiceResponse();
-
-  if (to) {
-    if (to.startsWith('client:')) {
-      const dial = response.dial({ callerId });
-      dial.client(to.replace('client:', ''));
-    } else {
-      const dial = response.dial({ callerId });
-      dial.number(to);
-    }
-  } else {
-    response.say('No destination specified');
-  }
-
-  res.type('text/xml');
-  res.send(response.toString());
+  res.json({
+    login: telnyxSipUsername,
+    password: telnyxSipPassword,
+    callerIdNumber: telnyxCallerIdNumber || '',
+    callerIdName: 'GreenCaller',
+  });
 });
 
 app.get('/health', (req, res) => {
-  res.json({ status: 'ok' });
+  res.json({ 
+    status: 'ok',
+    provider: 'telnyx',
+    configured: !!(telnyxSipUsername && telnyxSipPassword)
+  });
 });
 
 const PORT = process.env.PORT || 3001;
 app.listen(PORT, '0.0.0.0', () => {
-  console.log(`Twilio token server running on port ${PORT}`);
+  console.log(`Telnyx credentials server running on port ${PORT}`);
 });

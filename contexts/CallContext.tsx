@@ -1,18 +1,18 @@
 import React, { createContext, useContext, useState, useCallback, useRef, useEffect } from 'react';
 import { Platform } from 'react-native';
-import { getTwilioAccessToken } from '../lib/twilioService';
+import { getTelnyxCredentials } from '../lib/telnyxService';
 
-let Voice: any = null;
-let twilioAvailable = false;
+let TelnyxRTC: any = null;
+let telnyxAvailable = false;
 
 if (Platform.OS !== 'web') {
   try {
-    const TwilioVoice = require('@twilio/voice-react-native-sdk');
-    Voice = TwilioVoice.Voice;
-    twilioAvailable = true;
-    console.log('Twilio Voice SDK loaded');
+    const TelnyxVoice = require('@telnyx/react-native-voice-sdk');
+    TelnyxRTC = TelnyxVoice.TelnyxRTC;
+    telnyxAvailable = true;
+    console.log('Telnyx Voice SDK loaded');
   } catch (e: any) {
-    console.log('Twilio Voice SDK not available:', e?.message);
+    console.log('Telnyx Voice SDK not available:', e?.message);
   }
 }
 
@@ -41,7 +41,8 @@ interface CallContextType {
   transferCall: (targetNumber: string) => void;
   incomingCall: (phoneNumber: string, callerName?: string) => void;
   isInitialized: boolean;
-  isTwilioAvailable: boolean;
+  isTelnyxAvailable: boolean;
+  connectionStatus: 'disconnected' | 'connecting' | 'connected' | 'error';
 }
 
 const initialCallState: CallState = {
@@ -60,62 +61,106 @@ const CallContext = createContext<CallContextType | undefined>(undefined);
 export function CallProvider({ children }: { children: React.ReactNode }) {
   const [callState, setCallState] = useState<CallState>(initialCallState);
   const [isInitialized, setIsInitialized] = useState(false);
+  const [connectionStatus, setConnectionStatus] = useState<'disconnected' | 'connecting' | 'connected' | 'error'>('disconnected');
   const durationInterval = useRef<ReturnType<typeof setInterval> | null>(null);
-  const voiceRef = useRef<any>(null);
+  const clientRef = useRef<any>(null);
   const activeCallRef = useRef<any>(null);
 
   useEffect(() => {
-    initializeTwilio();
+    initializeTelnyx();
     return () => {
       if (durationInterval.current) {
         clearInterval(durationInterval.current);
       }
+      if (clientRef.current) {
+        clientRef.current.disconnect();
+      }
     };
   }, []);
 
-  const initializeTwilio = async () => {
-    if (!twilioAvailable || !Voice) {
-      console.log('Twilio not available, using simulated calls');
+  const initializeTelnyx = async () => {
+    if (!telnyxAvailable || !TelnyxRTC) {
+      console.log('Telnyx not available, using simulated calls');
       setIsInitialized(true);
       return;
     }
 
     try {
-      voiceRef.current = new Voice();
+      setConnectionStatus('connecting');
+      
+      const credentials = await getTelnyxCredentials();
+      if (!credentials) {
+        console.error('Failed to get Telnyx credentials');
+        setConnectionStatus('error');
+        setIsInitialized(true);
+        return;
+      }
 
-      voiceRef.current.on('callInvite', (callInvite: any) => {
-        console.log('Incoming call:', callInvite);
+      console.log('Initializing Telnyx client...');
+      clientRef.current = new TelnyxRTC({
+        login: credentials.login,
+        password: credentials.password,
+      });
+
+      clientRef.current.on('telnyx.client.ready', () => {
+        console.log('Telnyx client ready');
+        setConnectionStatus('connected');
+      });
+
+      clientRef.current.on('telnyx.client.error', (error: any) => {
+        console.error('Telnyx client error:', error);
+        setConnectionStatus('error');
+      });
+
+      clientRef.current.on('telnyx.call.incoming', (call: any) => {
+        console.log('Incoming call:', call);
+        activeCallRef.current = call;
+        
         setCallState({
           status: 'ringing',
           direction: 'inbound',
-          phoneNumber: callInvite.from || 'Unknown',
-          callerName: callInvite.customParameters?.callerName || null,
+          phoneNumber: call.options?.remoteCallerNumber || 'Unknown',
+          callerName: call.options?.remoteCallerName || null,
           duration: 0,
           isMuted: false,
           isOnHold: false,
           startTime: null,
         });
+
+        setupCallEventListeners(call);
       });
 
-      voiceRef.current.on('registered', () => {
-        console.log('Twilio Voice registered successfully');
-      });
-
-      voiceRef.current.on('error', (error: any) => {
-        console.error('Twilio Voice error:', error);
-      });
-
-      const tokenData = await getTwilioAccessToken();
-      if (tokenData?.token) {
-        await voiceRef.current.register(tokenData.token);
-        console.log('Twilio Voice initialized and registered');
-      }
-
+      await clientRef.current.connect();
+      console.log('Telnyx client connected');
       setIsInitialized(true);
     } catch (error) {
-      console.error('Failed to initialize Twilio Voice:', error);
+      console.error('Failed to initialize Telnyx:', error);
+      setConnectionStatus('error');
       setIsInitialized(true);
     }
+  };
+
+  const setupCallEventListeners = (call: any) => {
+    call.on('telnyx.call.state', (callObj: any, state: string) => {
+      console.log('Call state changed:', state);
+      
+      switch (state) {
+        case 'ringing':
+          setCallState(prev => ({ ...prev, status: 'ringing' }));
+          break;
+        case 'active':
+          setCallState(prev => ({ ...prev, status: 'connected', startTime: new Date() }));
+          break;
+        case 'held':
+          setCallState(prev => ({ ...prev, status: 'on_hold', isOnHold: true }));
+          break;
+        case 'ended':
+          setCallState(prev => ({ ...prev, status: 'ended' }));
+          setTimeout(() => setCallState(initialCallState), 500);
+          activeCallRef.current = null;
+          break;
+      }
+    });
   };
 
   useEffect(() => {
@@ -154,9 +199,8 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
       startTime: null,
     });
 
-    if (!twilioAvailable || !voiceRef.current) {
-      // Simulated call flow for testing
-      console.log('Using simulated call (Twilio not available)');
+    if (!telnyxAvailable || !clientRef.current) {
+      console.log('Using simulated call (Telnyx not available)');
       setTimeout(() => {
         setCallState(prev => ({ ...prev, status: 'ringing' }));
       }, 1000);
@@ -167,45 +211,15 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
     }
 
     try {
-      const tokenData = await getTwilioAccessToken();
-      if (!tokenData?.token) {
-        console.error('Failed to get Twilio token');
-        setCallState(initialCallState);
-        return;
-      }
-
-      console.log('Connecting call with Twilio...');
-      const call = await voiceRef.current.connect(tokenData.token, {
-        params: {
-          To: phoneNumber,
-        },
+      console.log('Making Telnyx call...');
+      const call = await clientRef.current.newCall({
+        destinationNumber: phoneNumber,
+        callerIdName: callerName || 'GreenCaller',
       });
 
       activeCallRef.current = call;
-
-      call.on('ringing', () => {
-        console.log('Call is ringing');
-        setCallState(prev => ({ ...prev, status: 'ringing' }));
-      });
-
-      call.on('connected', () => {
-        console.log('Call connected');
-        setCallState(prev => ({ ...prev, status: 'connected', startTime: new Date() }));
-      });
-
-      call.on('disconnected', () => {
-        console.log('Call disconnected');
-        setCallState(prev => ({ ...prev, status: 'ended' }));
-        setTimeout(() => setCallState(initialCallState), 500);
-        activeCallRef.current = null;
-      });
-
-      call.on('connectFailure', (error: any) => {
-        console.error('Call connect failure:', error);
-        setCallState(initialCallState);
-        activeCallRef.current = null;
-      });
-
+      setupCallEventListeners(call);
+      
     } catch (error) {
       console.error('Failed to start call:', error);
       setCallState(initialCallState);
@@ -228,7 +242,7 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
   const answerCall = useCallback(async () => {
     if (activeCallRef.current) {
       try {
-        await activeCallRef.current.accept();
+        await activeCallRef.current.answer();
         setCallState(prev => ({
           ...prev,
           status: 'connected',
@@ -251,7 +265,7 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
 
     if (activeCallRef.current) {
       try {
-        await activeCallRef.current.disconnect();
+        await activeCallRef.current.hangup();
       } catch (error) {
         console.error('Failed to end call:', error);
       }
@@ -267,7 +281,11 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
     if (activeCallRef.current) {
       try {
         const newMuteState = !callState.isMuted;
-        await activeCallRef.current.mute(newMuteState);
+        if (newMuteState) {
+          await activeCallRef.current.mute();
+        } else {
+          await activeCallRef.current.unmute();
+        }
         setCallState(prev => ({ ...prev, isMuted: newMuteState }));
       } catch (error) {
         console.error('Failed to toggle mute:', error);
@@ -281,7 +299,11 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
     if (activeCallRef.current) {
       try {
         const newHoldState = !callState.isOnHold;
-        await activeCallRef.current.hold(newHoldState);
+        if (newHoldState) {
+          await activeCallRef.current.hold();
+        } else {
+          await activeCallRef.current.unhold();
+        }
         setCallState(prev => ({
           ...prev,
           isOnHold: newHoldState,
@@ -302,7 +324,7 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
   const sendDTMF = useCallback(async (digit: string) => {
     if (activeCallRef.current) {
       try {
-        await activeCallRef.current.sendDigits(digit);
+        await activeCallRef.current.dtmf(digit);
       } catch (error) {
         console.error('Failed to send DTMF:', error);
       }
@@ -327,7 +349,8 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
         transferCall,
         incomingCall,
         isInitialized,
-        isTwilioAvailable: twilioAvailable,
+        isTelnyxAvailable: telnyxAvailable,
+        connectionStatus,
       }}
     >
       {children}

@@ -6,11 +6,7 @@ channel = "stable-24_05"
 
 [[ports]]
 localPort = 3001
-externalPort = 3003
-
-[[ports]]
-localPort = 5000
-externalPort = 80
+externalPort = 3001
 
 [[ports]]
 localPort = 5001
@@ -74,7 +70,7 @@ args = "Expo Dev Server"
 
 [[workflows.workflow.tasks]]
 task = "workflow.run"
-args = "Twilio Token Server"
+args = "Telnyx Server"
 
 [[workflows.workflow]]
 name = "Expo Dev Server"
@@ -89,7 +85,7 @@ args = "npx expo start --web --port 5000 --tunnel"
 waitForPort = 5000
 
 [[workflows.workflow]]
-name = "Twilio Token Server"
+name = "Telnyx Server"
 author = "agent"
 
 [[workflows.workflow.tasks]]

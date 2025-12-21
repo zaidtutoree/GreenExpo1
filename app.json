@@ -56,7 +56,7 @@
           }
         }
       ],
-      "./plugins/withTwilioVoice.js"
+      "./plugins/withWebRTC.js"
     ],
     "experiments": {
       "typedRoutes": true
