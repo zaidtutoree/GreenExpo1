@@ -2,18 +2,33 @@ import React, { createContext, useContext, useState, useCallback, useRef, useEff
 import { Platform } from 'react-native';
 import { getTwilioAccessToken } from '../lib/twilioService';
 
+// Twilio SDK will be loaded dynamically when available
 let Voice: any = null;
 let Call: any = null;
+let twilioLoadAttempted = false;
 
-if (Platform.OS !== 'web') {
-  try {
-    const TwilioVoice = require('@twilio/voice-react-native-sdk');
-    Voice = TwilioVoice.Voice;
-    Call = TwilioVoice.Call;
-  } catch (e) {
-    console.log('Twilio Voice SDK not available on this platform');
+const loadTwilioSdk = () => {
+  if (twilioLoadAttempted) return;
+  twilioLoadAttempted = true;
+  
+  if (Platform.OS === 'web') {
+    console.log('Twilio Voice SDK not available on web');
+    return;
   }
-}
+  
+  // Only try to load if native modules are available
+  try {
+    // Check if native modules exist before requiring
+    const TwilioVoice = require('@twilio/voice-react-native-sdk');
+    if (TwilioVoice && TwilioVoice.Voice) {
+      Voice = TwilioVoice.Voice;
+      Call = TwilioVoice.Call;
+      console.log('Twilio Voice SDK loaded successfully');
+    }
+  } catch (e: any) {
+    console.log('Twilio Voice SDK not available:', e?.message || 'Native module not linked');
+  }
+};
 
 export type CallStatus = 'idle' | 'connecting' | 'ringing' | 'connected' | 'on_hold' | 'ended';
 export type CallDirection = 'outbound' | 'inbound';
@@ -72,6 +87,9 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const initializeTwilio = async () => {
+    // Try to load Twilio SDK
+    loadTwilioSdk();
+    
     if (Platform.OS === 'web' || !Voice) {
       console.log('Twilio Voice not available on web');
       setIsInitialized(true);
