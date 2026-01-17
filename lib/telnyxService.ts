@@ -1,7 +1,6 @@
-import Constants from 'expo-constants';
+import { supabase } from './supabase';
 
-const TELNYX_TOKEN_SERVER_URL = process.env.EXPO_PUBLIC_TELNYX_TOKEN_SERVER_URL || 
-  'https://expo--zaidsafaa.replit.app';
+const TELNYX_TOKEN_URL = 'https://vgvsgoffbfqzgcecavfj.supabase.co/functions/v1/telnyx-generate-token';
 
 export interface TelnyxCredentials {
   login: string;
@@ -12,15 +11,36 @@ export interface TelnyxCredentials {
 
 export async function getTelnyxCredentials(): Promise<TelnyxCredentials | null> {
   try {
-    const response = await fetch(`${TELNYX_TOKEN_SERVER_URL}/telnyx-credentials`);
+    const { data: { session } } = await supabase.auth.getSession();
+    
+    if (!session?.access_token) {
+      console.error('No auth session available for Telnyx credentials');
+      return null;
+    }
+
+    const response = await fetch(TELNYX_TOKEN_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${session.access_token}`,
+      },
+    });
     
     if (!response.ok) {
       console.error('Failed to get Telnyx credentials:', response.status);
+      const errorText = await response.text();
+      console.error('Error response:', errorText);
       return null;
     }
     
     const data = await response.json();
-    return data;
+    
+    return {
+      login: data.sip_username || data.login,
+      password: data.sip_password || data.password,
+      callerIdName: data.caller_id_name || data.callerIdName,
+      callerIdNumber: data.caller_id_number || data.callerIdNumber,
+    };
   } catch (error) {
     console.error('Error fetching Telnyx credentials:', error);
     return null;
