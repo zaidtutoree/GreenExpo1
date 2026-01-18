@@ -49,13 +49,18 @@ export async function getTelnyxCredentials(): Promise<TelnyxCredentials | null> 
     }
     
     const data = await response.json();
+    console.log('Telnyx credentials response:', JSON.stringify(data));
     
-    return {
+    const credentials = {
       login: data.sip_username || data.login,
       password: data.sip_password || data.password,
       callerIdName: data.caller_id_name || data.callerIdName,
       callerIdNumber: data.caller_id_number || data.callerIdNumber,
     };
+    
+    console.log('Parsed credentials - login:', credentials.login ? 'present' : 'missing', 'password:', credentials.password ? 'present' : 'missing');
+    
+    return credentials;
   } catch (error) {
     console.error('Error fetching Telnyx credentials:', error);
     return null;
