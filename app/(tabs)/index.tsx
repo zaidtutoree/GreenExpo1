@@ -63,11 +63,11 @@ export default function HomeScreen() {
     const supabase = getSupabaseClient();
     if (!supabase || !user) return;
     try {
-      // Get the phone number for this user (id column links to user)
+      // Get the phone number for this user (assigned_to column links to profiles.id)
       let { data, error } = await supabase
         .from('phone_numbers')
         .select('*')
-        .eq('id', user.id)
+        .eq('assigned_to', user.id)
         .maybeSingle();
       
       console.log('Phone number query result:', data, 'Error:', error);
