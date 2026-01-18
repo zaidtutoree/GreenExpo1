@@ -61,16 +61,11 @@ export default function CallScreen() {
   useEffect(() => {
     if (inCallManagerAvailable && Platform.OS !== 'web') {
       try {
-        if (callState.status === 'connected' || callState.status === 'on_hold') {
-          InCallManager.start({ media: 'audio' });
+        const isInCall = ['connecting', 'ringing', 'connected', 'on_hold'].includes(callState.status);
+        if (isInCall) {
+          InCallManager.start({ media: 'audio', auto: !isSpeakerOn, ringback: '_BUNDLE_' });
           InCallManager.setKeepScreenOn(true);
           InCallManager.setForceSpeakerphoneOn(isSpeakerOn);
-          InCallManager.turnScreenOn();
-          if (!isSpeakerOn) {
-            InCallManager.setProximitySensorEnabled(true);
-          } else {
-            InCallManager.setProximitySensorEnabled(false);
-          }
         }
       } catch (error) {
         console.log('InCallManager error (non-fatal):', error);
@@ -78,7 +73,6 @@ export default function CallScreen() {
       return () => {
         try {
           if (callState.status === 'idle' || callState.status === 'ended') {
-            InCallManager.setProximitySensorEnabled(false);
             InCallManager.stop();
           }
         } catch (error) {
