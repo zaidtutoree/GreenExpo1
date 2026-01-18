@@ -63,12 +63,25 @@ export default function HomeScreen() {
     const supabase = getSupabaseClient();
     if (!supabase || !user) return;
     try {
-      const { data } = await supabase
+      // First try to get primary number, then fall back to any number for the user
+      let { data } = await supabase
         .from('phone_numbers')
         .select('*')
         .eq('user_id', user.id)
         .eq('is_primary', true)
-        .single();
+        .maybeSingle();
+      
+      // If no primary number, get any number for this user
+      if (!data) {
+        const result = await supabase
+          .from('phone_numbers')
+          .select('*')
+          .eq('user_id', user.id)
+          .limit(1)
+          .maybeSingle();
+        data = result.data;
+      }
+      
       if (data && data.phone_number) {
         setUserProfile({
           phone_number: data.phone_number,
