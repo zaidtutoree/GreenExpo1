@@ -41,12 +41,16 @@ export default function CallScreen() {
   const { callState, endCall, toggleMute, toggleHold, sendDTMF } = useCall();
   const [showKeypad, setShowKeypad] = useState(false);
   const [showTransfer, setShowTransfer] = useState(false);
+  const [hasBeenActive, setHasBeenActive] = useState(false);
 
   useEffect(() => {
-    if (callState.status === 'idle') {
+    if (callState.status !== 'idle') {
+      setHasBeenActive(true);
+    }
+    if (hasBeenActive && callState.status === 'idle') {
       router.back();
     }
-  }, [callState.status]);
+  }, [callState.status, hasBeenActive]);
 
   const formatDuration = (seconds: number): string => {
     const mins = Math.floor(seconds / 60);
