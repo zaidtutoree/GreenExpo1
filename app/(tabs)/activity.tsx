@@ -1,8 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams } from 'expo-router';
+import { useFocusEffect } from '@react-navigation/native';
 import { colors, spacing, fontSize, borderRadius, shadows } from '../../lib/theme';
 import { getSupabaseClient } from '../../lib/supabase';
 import { useAuth } from '../../contexts/AuthContext';
@@ -93,6 +94,15 @@ export default function ActivityScreen() {
       fetchData();
     }
   }, [user]);
+
+  // Refresh data when tab is focused
+  useFocusEffect(
+    useCallback(() => {
+      if (user) {
+        fetchData();
+      }
+    }, [user])
+  );
 
   const fetchData = async () => {
     setLoading(true);
