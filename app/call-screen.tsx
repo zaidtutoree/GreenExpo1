@@ -15,8 +15,12 @@ import { colors, spacing, fontSize, borderRadius } from '../lib/theme';
 import { useKeepAwake } from 'expo-keep-awake';
 
 let InCallManager: any = null;
+let inCallManagerAvailable = false;
 try {
   InCallManager = require('react-native-incall-manager').default;
+  if (InCallManager && typeof InCallManager.start === 'function') {
+    inCallManagerAvailable = true;
+  }
 } catch (e) {
   console.log('InCallManager not available');
 }
@@ -55,15 +59,23 @@ export default function CallScreen() {
   useKeepAwake();
 
   useEffect(() => {
-    if (InCallManager && Platform.OS !== 'web') {
-      if (callState.status === 'connected' || callState.status === 'on_hold') {
-        InCallManager.start({ media: 'audio' });
-        InCallManager.setKeepScreenOn(true);
-        InCallManager.setForceSpeakerphoneOn(isSpeakerOn);
+    if (inCallManagerAvailable && Platform.OS !== 'web') {
+      try {
+        if (callState.status === 'connected' || callState.status === 'on_hold') {
+          InCallManager.start({ media: 'audio' });
+          InCallManager.setKeepScreenOn(true);
+          InCallManager.setForceSpeakerphoneOn(isSpeakerOn);
+        }
+      } catch (error) {
+        console.log('InCallManager error (non-fatal):', error);
       }
       return () => {
-        if (callState.status === 'idle' || callState.status === 'ended') {
-          InCallManager.stop();
+        try {
+          if (callState.status === 'idle' || callState.status === 'ended') {
+            InCallManager.stop();
+          }
+        } catch (error) {
+          console.log('InCallManager stop error (non-fatal):', error);
         }
       };
     }
@@ -81,8 +93,12 @@ export default function CallScreen() {
   const toggleSpeaker = () => {
     const newState = !isSpeakerOn;
     setIsSpeakerOn(newState);
-    if (InCallManager && Platform.OS !== 'web') {
-      InCallManager.setForceSpeakerphoneOn(newState);
+    if (inCallManagerAvailable && Platform.OS !== 'web') {
+      try {
+        InCallManager.setForceSpeakerphoneOn(newState);
+      } catch (error) {
+        console.log('Speaker toggle error (non-fatal):', error);
+      }
     }
   };
 
