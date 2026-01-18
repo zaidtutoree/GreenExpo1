@@ -175,23 +175,23 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
   const setupCallEventListeners = (call: any) => {
     // Listen for state changes
     call.on('telnyx.call.state', (callObj: any, state: string) => {
-      console.log('Call state changed:', state, 'for direction:', callState.direction);
+      console.log('Call state changed:', state);
       
       switch (state) {
         case 'ringing':
         case 'trying':
         case 'requesting':
         case 'early':
-          // For outbound calls, these states mean we're waiting for recipient to answer
           setCallState(prev => ({ ...prev, status: 'ringing' }));
           break;
         case 'active':
-          // Only mark as connected if we receive the 'answered' event
-          // For inbound calls, active means we answered
-          // For outbound calls, wait for the 'answered' event
-          if (callState.direction === 'inbound') {
-            setCallState(prev => ({ ...prev, status: 'connected', startTime: new Date() }));
-          }
+          // When call becomes active, mark as connected
+          setCallState(prev => {
+            if (prev.status !== 'connected') {
+              return { ...prev, status: 'connected', startTime: new Date() };
+            }
+            return prev;
+          });
           break;
         case 'held':
           setCallState(prev => ({ ...prev, status: 'on_hold', isOnHold: true }));
@@ -209,21 +209,12 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
     // Listen for the answered event (when recipient picks up)
     call.on('telnyx.call.answered', () => {
       console.log('Call answered by remote party');
-      setCallState(prev => ({ ...prev, status: 'connected', startTime: new Date() }));
-    });
-
-    // Also listen for the stateChange event which some SDK versions use
-    call.on('stateChange', (state: any) => {
-      console.log('Call stateChange:', state);
-      if (state === 'active' || state === 'answered') {
-        setCallState(prev => {
-          // Only update if not already connected
-          if (prev.status !== 'connected') {
-            return { ...prev, status: 'connected', startTime: new Date() };
-          }
-          return prev;
-        });
-      }
+      setCallState(prev => {
+        if (prev.status !== 'connected') {
+          return { ...prev, status: 'connected', startTime: new Date() };
+        }
+        return prev;
+      });
     });
   };
 
