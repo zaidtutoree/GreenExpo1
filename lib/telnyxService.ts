@@ -1,4 +1,4 @@
-import { supabase } from './supabase';
+import { getSupabaseClient } from './supabase';
 
 const TELNYX_TOKEN_URL = 'https://vgvsgoffbfqzgcecavfj.supabase.co/functions/v1/telnyx-generate-token';
 
@@ -11,6 +11,12 @@ export interface TelnyxCredentials {
 
 export async function getTelnyxCredentials(): Promise<TelnyxCredentials | null> {
   try {
+    const supabase = getSupabaseClient();
+    if (!supabase) {
+      console.error('Supabase client not available');
+      return null;
+    }
+    
     const { data: { session } } = await supabase.auth.getSession();
     
     if (!session?.access_token) {

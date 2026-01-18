@@ -69,9 +69,9 @@ export default function HomeScreen() {
         .eq('user_id', user.id)
         .eq('is_primary', true)
         .single();
-      if (data) {
+      if (data && data.phone_number) {
         setUserProfile({
-          phone_number: data.phone_number || '+44 20 3949 6866',
+          phone_number: data.phone_number,
         });
       }
     } catch (error) {
@@ -192,7 +192,7 @@ export default function HomeScreen() {
               </View>
               <Text style={styles.businessLabel}>YOUR BUSINESS NUMBER</Text>
               <Text style={styles.businessNumber}>
-                {formatPhoneNumber(userProfile?.phone_number || '+44 20 3949 6866')}
+                {userProfile?.phone_number ? formatPhoneNumber(userProfile.phone_number) : 'No number assigned'}
               </Text>
             </View>
 
