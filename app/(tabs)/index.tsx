@@ -63,13 +63,17 @@ export default function HomeScreen() {
     const supabase = getSupabaseClient();
     if (!supabase || !user) return;
     try {
+      console.log('Fetching phone number for user:', user.id);
+      
       // First try to get primary number, then fall back to any number for the user
-      let { data } = await supabase
+      let { data, error } = await supabase
         .from('phone_numbers')
         .select('*')
         .eq('user_id', user.id)
         .eq('is_primary', true)
         .maybeSingle();
+      
+      console.log('Primary query result:', data, 'Error:', error);
       
       // If no primary number, get any number for this user
       if (!data) {
@@ -80,12 +84,16 @@ export default function HomeScreen() {
           .limit(1)
           .maybeSingle();
         data = result.data;
+        console.log('Fallback query result:', data, 'Error:', result.error);
       }
       
       if (data && data.phone_number) {
+        console.log('Setting phone number:', data.phone_number);
         setUserProfile({
           phone_number: data.phone_number,
         });
+      } else {
+        console.log('No phone number found for user');
       }
     } catch (error) {
       console.log('Error fetching profile:', error);
