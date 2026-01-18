@@ -12,10 +12,11 @@ function RootLayoutNav() {
     if (isLoading) return;
 
     const inTabs = segments[0] === '(tabs)';
+    const inCallScreen = segments[0] === 'call-screen';
 
     if (!isAuthenticated && inTabs) {
       router.replace('/');
-    } else if (isAuthenticated && !inTabs) {
+    } else if (isAuthenticated && !inTabs && !inCallScreen) {
       router.replace('/(tabs)');
     }
   }, [isAuthenticated, isLoading, segments]);
