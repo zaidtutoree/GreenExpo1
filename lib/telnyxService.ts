@@ -24,12 +24,21 @@ export async function getTelnyxCredentials(): Promise<TelnyxCredentials | null> 
       return null;
     }
 
+    const userId = session.user?.id;
+    if (!userId) {
+      console.error('No user ID available');
+      return null;
+    }
+
+    console.log('Fetching Telnyx credentials for user:', userId);
+    
     const response = await fetch(TELNYX_TOKEN_URL, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${session.access_token}`,
       },
+      body: JSON.stringify({ userId }),
     });
     
     if (!response.ok) {
