@@ -317,6 +317,9 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const endCall = useCallback(async () => {
+    // Save call to history before resetting state
+    const currentState = callState;
+    
     setCallState(prev => ({ ...prev, status: 'ended' }));
 
     if (activeCallRef.current) {
@@ -328,10 +331,39 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
       activeCallRef.current = null;
     }
 
+    // Save to call history
+    if (user && currentState.phoneNumber) {
+      try {
+        const supabase = getSupabaseClient();
+        if (supabase) {
+          const callDuration = currentState.startTime 
+            ? Math.floor((Date.now() - currentState.startTime.getTime()) / 1000)
+            : 0;
+          
+          const status = currentState.status === 'connected' || callDuration > 0 
+            ? 'completed' 
+            : 'missed';
+
+          await supabase.from('call_history').insert({
+            user_id: user.id,
+            caller_number: currentState.phoneNumber,
+            caller_name: currentState.callerName,
+            direction: currentState.direction || 'outbound',
+            status: status,
+            duration: callDuration,
+            created_at: new Date().toISOString(),
+          });
+          console.log('Call saved to history');
+        }
+      } catch (error) {
+        console.error('Failed to save call history:', error);
+      }
+    }
+
     setTimeout(() => {
       setCallState(initialCallState);
     }, 500);
-  }, []);
+  }, [callState, user]);
 
   const toggleMute = useCallback(async () => {
     if (activeCallRef.current) {
