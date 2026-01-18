@@ -12,6 +12,14 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useCall } from '../contexts/CallContext';
 import { colors, spacing, fontSize, borderRadius } from '../lib/theme';
+import { useKeepAwake } from 'expo-keep-awake';
+
+let InCallManager: any = null;
+try {
+  InCallManager = require('react-native-incall-manager').default;
+} catch (e) {
+  console.log('InCallManager not available');
+}
 
 const { width } = Dimensions.get('window');
 
@@ -42,6 +50,20 @@ export default function CallScreen() {
   const [showKeypad, setShowKeypad] = useState(false);
   const [showTransfer, setShowTransfer] = useState(false);
   const [hasBeenActive, setHasBeenActive] = useState(false);
+  const [isSpeakerOn, setIsSpeakerOn] = useState(false);
+
+  useKeepAwake();
+
+  useEffect(() => {
+    if (InCallManager && Platform.OS !== 'web') {
+      InCallManager.start({ media: 'audio' });
+      InCallManager.setKeepScreenOn(true);
+      InCallManager.setForceSpeakerphoneOn(false);
+      return () => {
+        InCallManager.stop();
+      };
+    }
+  }, []);
 
   useEffect(() => {
     if (callState.status !== 'idle') {
@@ -51,6 +73,14 @@ export default function CallScreen() {
       router.back();
     }
   }, [callState.status, hasBeenActive]);
+
+  const toggleSpeaker = () => {
+    const newState = !isSpeakerOn;
+    setIsSpeakerOn(newState);
+    if (InCallManager && Platform.OS !== 'web') {
+      InCallManager.setForceSpeakerphoneOn(newState);
+    }
+  };
 
   const formatDuration = (seconds: number): string => {
     const mins = Math.floor(seconds / 60);
@@ -195,12 +225,21 @@ export default function CallScreen() {
               </TouchableOpacity>
 
               <TouchableOpacity
-                style={styles.controlButton}
-                onPress={() => {}}
+                style={[styles.controlButton, isSpeakerOn && styles.controlButtonActive]}
+                onPress={toggleSpeaker}
                 activeOpacity={0.7}
               >
-                <View style={styles.controlIconWrapper}>
-                  <Ionicons name="volume-high" size={24} color={colors.text} />
+                <View
+                  style={[
+                    styles.controlIconWrapper,
+                    isSpeakerOn && styles.controlIconWrapperActive,
+                  ]}
+                >
+                  <Ionicons
+                    name="volume-high"
+                    size={24}
+                    color={isSpeakerOn ? colors.white : colors.text}
+                  />
                 </View>
                 <Text style={styles.controlLabel}>Speaker</Text>
               </TouchableOpacity>

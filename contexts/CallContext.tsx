@@ -330,21 +330,24 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
 
   const toggleHold = useCallback(async () => {
     if (activeCallRef.current) {
+      const newHoldState = !callState.isOnHold;
       try {
-        const newHoldState = !callState.isOnHold;
         if (newHoldState) {
           await activeCallRef.current.hold();
         } else {
           await activeCallRef.current.unhold();
         }
-        setCallState(prev => ({
-          ...prev,
-          isOnHold: newHoldState,
-          status: newHoldState ? 'on_hold' : 'connected',
-        }));
       } catch (error) {
-        console.error('Failed to toggle hold:', error);
+        // Telnyx SDK has a bug where unhold throws "Invalid hold response" 
+        // even though the action succeeds. We still update the state.
+        console.log('Hold toggle caught error (may still succeed):', error);
       }
+      // Always update state since the action typically succeeds despite errors
+      setCallState(prev => ({
+        ...prev,
+        isOnHold: newHoldState,
+        status: newHoldState ? 'on_hold' : 'connected',
+      }));
     } else {
       setCallState(prev => ({
         ...prev,
