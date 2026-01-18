@@ -348,7 +348,6 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
             const insertData = {
               user_id: user.id,
               caller_number: currentState.phoneNumber,
-              caller_name: currentState.callerName,
               direction: currentState.direction || 'outbound',
               status: status,
               duration: callDuration,
