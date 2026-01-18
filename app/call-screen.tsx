@@ -65,6 +65,12 @@ export default function CallScreen() {
           InCallManager.start({ media: 'audio' });
           InCallManager.setKeepScreenOn(true);
           InCallManager.setForceSpeakerphoneOn(isSpeakerOn);
+          InCallManager.turnScreenOn();
+          if (!isSpeakerOn) {
+            InCallManager.setProximitySensorEnabled(true);
+          } else {
+            InCallManager.setProximitySensorEnabled(false);
+          }
         }
       } catch (error) {
         console.log('InCallManager error (non-fatal):', error);
@@ -72,6 +78,7 @@ export default function CallScreen() {
       return () => {
         try {
           if (callState.status === 'idle' || callState.status === 'ended') {
+            InCallManager.setProximitySensorEnabled(false);
             InCallManager.stop();
           }
         } catch (error) {
