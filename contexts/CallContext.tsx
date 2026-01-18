@@ -331,41 +331,45 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
       activeCallRef.current = null;
     }
 
-    // Save to call history
+    // Save to call history (run in background, don't block)
     if (user && currentState.phoneNumber) {
-      try {
-        const supabase = getSupabaseClient();
-        if (supabase) {
-          const callDuration = currentState.startTime 
-            ? Math.floor((Date.now() - currentState.startTime.getTime()) / 1000)
-            : 0;
-          
-          const status = currentState.status === 'connected' || callDuration > 0 
-            ? 'completed' 
-            : 'missed';
+      const saveCallHistory = async () => {
+        try {
+          const supabase = getSupabaseClient();
+          if (supabase) {
+            const callDuration = currentState.startTime 
+              ? Math.floor((Date.now() - currentState.startTime.getTime()) / 1000)
+              : 0;
+            
+            const status = currentState.status === 'connected' || callDuration > 0 
+              ? 'completed' 
+              : 'missed';
 
-          const insertData = {
-            user_id: user.id,
-            caller_number: currentState.phoneNumber,
-            caller_name: currentState.callerName,
-            direction: currentState.direction || 'outbound',
-            status: status,
-            duration: callDuration,
-            created_at: new Date().toISOString(),
-          };
-          console.log('Saving call to history:', insertData);
-          
-          const { data, error } = await supabase.from('call_history').insert(insertData);
-          
-          if (error) {
-            console.error('Supabase insert error:', error);
-          } else {
-            console.log('Call saved to history successfully:', data);
+            const insertData = {
+              user_id: user.id,
+              caller_number: currentState.phoneNumber,
+              caller_name: currentState.callerName,
+              direction: currentState.direction || 'outbound',
+              status: status,
+              duration: callDuration,
+              created_at: new Date().toISOString(),
+            };
+            console.log('Saving call to history:', insertData);
+            
+            const { data, error } = await supabase.from('call_history').insert(insertData);
+            
+            if (error) {
+              console.error('Supabase insert error:', error.message, error.details, error.hint);
+            } else {
+              console.log('Call saved to history successfully');
+            }
           }
+        } catch (error) {
+          console.error('Failed to save call history:', error);
         }
-      } catch (error) {
-        console.error('Failed to save call history:', error);
-      }
+      };
+      // Run in background without blocking
+      saveCallHistory();
     }
 
     setTimeout(() => {
