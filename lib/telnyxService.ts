@@ -52,10 +52,10 @@ export async function getTelnyxCredentials(): Promise<TelnyxCredentials | null> 
     console.log('Telnyx credentials response:', JSON.stringify(data));
     
     const credentials = {
-      login: data.sip_username || data.login,
-      password: data.sip_password || data.password,
-      callerIdName: data.caller_id_name || data.callerIdName,
-      callerIdNumber: data.caller_id_number || data.callerIdNumber,
+      login: data.sipUsername || data.sip_username || data.login,
+      password: data.sipPassword || data.sip_password || data.password,
+      callerIdName: data.callerIdName || data.caller_id_name,
+      callerIdNumber: data.callerIdNumber || data.caller_id_number,
     };
     
     console.log('Parsed credentials - login:', credentials.login ? 'present' : 'missing', 'password:', credentials.password ? 'present' : 'missing');
