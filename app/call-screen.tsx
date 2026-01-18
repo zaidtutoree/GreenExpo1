@@ -56,14 +56,18 @@ export default function CallScreen() {
 
   useEffect(() => {
     if (InCallManager && Platform.OS !== 'web') {
-      InCallManager.start({ media: 'audio' });
-      InCallManager.setKeepScreenOn(true);
-      InCallManager.setForceSpeakerphoneOn(false);
+      if (callState.status === 'connected' || callState.status === 'on_hold') {
+        InCallManager.start({ media: 'audio' });
+        InCallManager.setKeepScreenOn(true);
+        InCallManager.setForceSpeakerphoneOn(isSpeakerOn);
+      }
       return () => {
-        InCallManager.stop();
+        if (callState.status === 'idle' || callState.status === 'ended') {
+          InCallManager.stop();
+        }
       };
     }
-  }, []);
+  }, [callState.status, isSpeakerOn]);
 
   useEffect(() => {
     if (callState.status !== 'idle') {
