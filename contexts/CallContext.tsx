@@ -344,7 +344,7 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
             ? 'completed' 
             : 'missed';
 
-          await supabase.from('call_history').insert({
+          const insertData = {
             user_id: user.id,
             caller_number: currentState.phoneNumber,
             caller_name: currentState.callerName,
@@ -352,8 +352,16 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
             status: status,
             duration: callDuration,
             created_at: new Date().toISOString(),
-          });
-          console.log('Call saved to history');
+          };
+          console.log('Saving call to history:', insertData);
+          
+          const { data, error } = await supabase.from('call_history').insert(insertData);
+          
+          if (error) {
+            console.error('Supabase insert error:', error);
+          } else {
+            console.log('Call saved to history successfully:', data);
+          }
         }
       } catch (error) {
         console.error('Failed to save call history:', error);
