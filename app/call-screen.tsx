@@ -60,23 +60,31 @@ export default function CallScreen() {
 
   useEffect(() => {
     if (inCallManagerAvailable && Platform.OS !== 'web') {
-      try {
-        const isInCall = ['connecting', 'ringing', 'connected', 'on_hold'].includes(callState.status);
-        if (isInCall) {
-          InCallManager.start({ media: 'audio', auto: !isSpeakerOn, ringback: '_BUNDLE_' });
-          InCallManager.setKeepScreenOn(true);
-          InCallManager.setForceSpeakerphoneOn(isSpeakerOn);
+      const isInCall = ['connecting', 'ringing', 'connected', 'on_hold'].includes(callState.status);
+      if (isInCall) {
+        try {
+          InCallManager.start({ media: 'audio' });
+        } catch (e) {
+          console.log('InCallManager.start error:', e);
         }
-      } catch (error) {
-        console.log('InCallManager error (non-fatal):', error);
+        try {
+          InCallManager.setKeepScreenOn(true);
+        } catch (e) {
+          console.log('InCallManager.setKeepScreenOn error:', e);
+        }
+        try {
+          InCallManager.setForceSpeakerphoneOn(isSpeakerOn);
+        } catch (e) {
+          console.log('InCallManager.setForceSpeakerphoneOn error:', e);
+        }
       }
       return () => {
-        try {
-          if (callState.status === 'idle' || callState.status === 'ended') {
+        if (callState.status === 'idle' || callState.status === 'ended') {
+          try {
             InCallManager.stop();
+          } catch (e) {
+            console.log('InCallManager.stop error:', e);
           }
-        } catch (error) {
-          console.log('InCallManager stop error (non-fatal):', error);
         }
       };
     }
