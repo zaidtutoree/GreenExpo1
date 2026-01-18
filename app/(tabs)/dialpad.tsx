@@ -46,7 +46,19 @@ export default function DialpadScreen() {
       Alert.alert('Invalid Number', 'Please enter a valid phone number');
       return;
     }
-    startCall(number);
+    
+    // Format number to E.164 format for Telnyx
+    let formattedNumber = number;
+    if (number.startsWith('0') && !number.startsWith('00')) {
+      // UK number starting with 0, convert to +44
+      formattedNumber = '+44' + number.substring(1);
+    } else if (!number.startsWith('+')) {
+      // Add + if missing
+      formattedNumber = '+' + number;
+    }
+    
+    console.log('Dialing formatted number:', formattedNumber);
+    startCall(formattedNumber);
     router.push('/call-screen');
     setNumber('');
   };
