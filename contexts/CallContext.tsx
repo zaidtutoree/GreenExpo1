@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useState, useCallback, useRef, useEffect } from 'react';
 import { Platform } from 'react-native';
 import { getTelnyxCredentials } from '../lib/telnyxService';
+import { getSupabaseClient } from '../lib/supabase';
+import { useAuth } from './AuthContext';
 
 let TelnyxRTC: any = null;
 let telnyxAvailable = false;
@@ -59,12 +61,41 @@ const initialCallState: CallState = {
 const CallContext = createContext<CallContextType | undefined>(undefined);
 
 export function CallProvider({ children }: { children: React.ReactNode }) {
+  const { user } = useAuth();
   const [callState, setCallState] = useState<CallState>(initialCallState);
   const [isInitialized, setIsInitialized] = useState(false);
   const [connectionStatus, setConnectionStatus] = useState<'disconnected' | 'connecting' | 'connected' | 'error'>('disconnected');
+  const [callerIdNumber, setCallerIdNumber] = useState<string | null>(null);
   const durationInterval = useRef<ReturnType<typeof setInterval> | null>(null);
   const clientRef = useRef<any>(null);
   const activeCallRef = useRef<any>(null);
+
+  // Fetch user's phone number for caller ID
+  useEffect(() => {
+    const fetchUserPhoneNumber = async () => {
+      if (!user) return;
+      
+      const supabase = getSupabaseClient();
+      if (!supabase) return;
+      
+      try {
+        const { data, error } = await supabase
+          .from('phone_numbers')
+          .select('phone_number')
+          .eq('assigned_to', user.id)
+          .maybeSingle();
+        
+        if (data?.phone_number) {
+          console.log('User phone number for caller ID:', data.phone_number);
+          setCallerIdNumber(data.phone_number);
+        }
+      } catch (error) {
+        console.error('Failed to fetch user phone number:', error);
+      }
+    };
+    
+    fetchUserPhoneNumber();
+  }, [user]);
 
   useEffect(() => {
     initializeTelnyx();
@@ -97,6 +128,7 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
       }
 
       console.log('Initializing Telnyx client...');
+      
       clientRef.current = new TelnyxRTC({
         login: credentials.login,
         password: credentials.password,
@@ -211,10 +243,11 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
     }
 
     try {
-      console.log('Making Telnyx call...');
+      console.log('Making Telnyx call with caller ID:', callerIdNumber);
       const call = await clientRef.current.newCall({
         destinationNumber: phoneNumber,
         callerIdName: callerName || 'GreenCaller',
+        callerIdNumber: callerIdNumber || undefined,
       });
 
       activeCallRef.current = call;
@@ -224,7 +257,7 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
       console.error('Failed to start call:', error);
       setCallState(initialCallState);
     }
-  }, []);
+  }, [callerIdNumber]);
 
   const incomingCall = useCallback((phoneNumber: string, callerName?: string) => {
     setCallState({
