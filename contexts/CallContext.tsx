@@ -188,9 +188,13 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
             ? 'completed' 
             : 'missed';
 
+          // For outbound: from_number is user's number, to_number is dialed number
+          // For inbound: from_number is caller, to_number is user's number
+          const isOutbound = currentState.direction === 'outbound';
           const insertData = {
             user_id: user.id,
-            phone_number: currentState.phoneNumber,
+            from_number: isOutbound ? (callerIdNumber || '') : currentState.phoneNumber,
+            to_number: isOutbound ? currentState.phoneNumber : (callerIdNumber || ''),
             direction: currentState.direction || 'outbound',
             status: status,
             duration: callDuration,
