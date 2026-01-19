@@ -165,6 +165,15 @@ export default function ActivityScreen() {
     return item.direction === 'inbound' ? 'arrow-down-outline' : 'arrow-up-outline';
   };
 
+  const getDisplayNumber = (item: CallHistory) => {
+    // For outbound calls, show the number we called (to_number)
+    // For inbound calls, show the caller's number (from_number)
+    if (item.direction === 'outbound') {
+      return item.to_number || item.caller_number || item.from_number || 'Unknown';
+    }
+    return item.from_number || item.caller_number || item.to_number || 'Unknown';
+  };
+
   const renderCallItem = ({ item }: { item: CallHistory }) => (
     <TouchableOpacity style={styles.card}>
       <View style={[styles.iconWrapper, item.status === 'missed' ? styles.iconMissed : styles.iconSuccess]}>
@@ -177,7 +186,7 @@ export default function ActivityScreen() {
       <View style={styles.cardContent}>
         <View style={styles.cardHeader}>
           <Text style={styles.cardTitle} numberOfLines={1}>
-            {item.caller_name || item.from_number || item.caller_number || item.to_number || 'Unknown Caller'}
+            {item.caller_name || getDisplayNumber(item)}
           </Text>
           <Text style={styles.cardTime}>{formatTime(item.created_at)}</Text>
         </View>
