@@ -1,11 +1,18 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams } from 'expo-router';
 import { useFocusEffect } from '@react-navigation/native';
-import { createAudioPlayer, AudioPlayer } from 'expo-audio';
 import { colors, spacing, fontSize, borderRadius, shadows } from '../../lib/theme';
+
+let createAudioPlayer: any = null;
+try {
+  const expoAudio = require('expo-audio');
+  createAudioPlayer = expoAudio.createAudioPlayer;
+} catch (e) {
+  console.log('expo-audio not available, audio playback disabled');
+}
 import { getSupabaseClient } from '../../lib/supabase';
 import { useAuth } from '../../contexts/AuthContext';
 
@@ -61,7 +68,7 @@ export default function ActivityScreen() {
   const [recordings, setRecordings] = useState<Recording[]>([]);
   const [loading, setLoading] = useState(true);
   const [playingId, setPlayingId] = useState<string | null>(null);
-  const playerRef = useRef<AudioPlayer | null>(null);
+  const playerRef = useRef<any>(null);
 
   const stopPlayback = useCallback(() => {
     if (playerRef.current) {
@@ -91,6 +98,10 @@ export default function ActivityScreen() {
     stopPlayback();
 
     try {
+      if (!createAudioPlayer) {
+        console.log('Audio playback not available - rebuild the development build to enable');
+        return;
+      }
       const player = createAudioPlayer({ uri: url });
       playerRef.current = player;
       setPlayingId(id);
