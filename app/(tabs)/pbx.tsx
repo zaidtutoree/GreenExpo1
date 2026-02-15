@@ -1,35 +1,48 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect } from '@react-navigation/native';
 import { colors, spacing, fontSize, borderRadius, shadows } from '../../lib/theme';
 import { getSupabaseClient } from '../../lib/supabase';
 import { useAuth } from '../../contexts/AuthContext';
+import { useCall } from '../../contexts/CallContext';
 
 type TabType = 'departments' | 'queue';
 
 interface Department {
   id: string;
   name: string;
-  phone_number: string;
   description: string | null;
+  company_name: string | null;
+  phone_number_id: string | null;
+  phone_number: string | null;
 }
 
 interface QueueItem {
   id: string;
-  caller_number: string;
-  caller_name: string | null;
-  department_name: string;
-  wait_time: number;
+  call_sid: string | null;
+  from_number: string;
+  to_number: string;
+  company_name: string | null;
+  department_id: string | null;
+  status: string;
+  picked_up_by: string | null;
+  picked_up_at: string | null;
+  connected_at: string | null;
   created_at: string;
+  wait_time: number;
 }
 
 export default function PBXScreen() {
   const { user } = useAuth();
+  const { startCall } = useCall();
   const [activeTab, setActiveTab] = useState<TabType>('departments');
   const [departments, setDepartments] = useState<Department[]>([]);
   const [queue, setQueue] = useState<QueueItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [userDepartmentIds, setUserDepartmentIds] = useState<string[]>([]);
+  const refreshInterval = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const formatWaitTime = (s: number) => {
     const m = Math.floor(s / 60);
@@ -45,49 +58,164 @@ export default function PBXScreen() {
     { key: 'queue' as TabType, label: 'Live Queue', icon: 'people-outline' },
   ];
 
-  useEffect(() => {
-    if (user) fetchData();
-  }, [user]);
-
-  const fetchData = async () => {
-    setLoading(true);
-    await Promise.all([fetchDepartments(), fetchQueue()]);
-    setLoading(false);
-  };
-
-  const fetchDepartments = async () => {
+  const fetchUserDepartmentIds = async (): Promise<string[]> => {
     const supabase = getSupabaseClient();
-    if (!supabase || !user) return;
+    if (!supabase || !user) return [];
     try {
       const { data, error } = await supabase
+        .from('department_members')
+        .select('department_id')
+        .eq('user_id', user.id);
+      if (!error && data) {
+        return data.map((row: any) => row.department_id);
+      }
+    } catch (error) {
+      console.log('Error fetching department members:', error);
+    }
+    return [];
+  };
+
+  const fetchDepartments = async (deptIds: string[]) => {
+    const supabase = getSupabaseClient();
+    if (!supabase || !user || deptIds.length === 0) {
+      setDepartments([]);
+      return;
+    }
+    try {
+      const { data: deptData, error: deptError } = await supabase
         .from('departments')
         .select('*')
-        .eq('user_id', user.id)
+        .in('id', deptIds)
         .order('name', { ascending: true });
-      if (!error && data) setDepartments(data);
+
+      if (deptError || !deptData) {
+        setDepartments([]);
+        return;
+      }
+
+      const phoneNumberIds = deptData
+        .map((d: any) => d.phone_number_id)
+        .filter((id: any) => id != null);
+
+      let phoneMap: Record<string, string> = {};
+      if (phoneNumberIds.length > 0) {
+        const { data: phoneData } = await supabase
+          .from('phone_numbers')
+          .select('id, phone_number')
+          .in('id', phoneNumberIds);
+
+        if (phoneData) {
+          phoneMap = phoneData.reduce((acc: Record<string, string>, p: any) => {
+            acc[p.id] = p.phone_number;
+            return acc;
+          }, {});
+        }
+      }
+
+      const resolved: Department[] = deptData.map((d: any) => ({
+        id: d.id,
+        name: d.name,
+        description: d.description,
+        company_name: d.company_name,
+        phone_number_id: d.phone_number_id,
+        phone_number: d.phone_number_id ? (phoneMap[d.phone_number_id] || null) : null,
+      }));
+
+      setDepartments(resolved);
     } catch (error) {
       console.log('Error fetching departments:', error);
     }
   };
 
-  const fetchQueue = async () => {
+  const fetchQueue = async (deptIds: string[]) => {
     const supabase = getSupabaseClient();
-    if (!supabase || !user) return;
+    if (!supabase || !user || deptIds.length === 0) {
+      setQueue([]);
+      return;
+    }
     try {
       const { data, error } = await supabase
         .from('call_queue')
         .select('*')
-        .eq('user_id', user.id)
+        .in('department_id', deptIds)
+        .eq('status', 'waiting')
         .order('created_at', { ascending: true });
+
       if (!error && data) {
-        const queueWithWaitTime = data.map(item => ({
+        const queueWithWaitTime = data.map((item: any) => ({
           ...item,
-          wait_time: Math.floor((Date.now() - new Date(item.created_at).getTime()) / 1000)
+          wait_time: Math.floor((Date.now() - new Date(item.created_at).getTime()) / 1000),
         }));
         setQueue(queueWithWaitTime);
       }
     } catch (error) {
       console.log('Error fetching queue:', error);
+    }
+  };
+
+  const fetchData = async () => {
+    setLoading(true);
+    const deptIds = await fetchUserDepartmentIds();
+    setUserDepartmentIds(deptIds);
+    await Promise.all([fetchDepartments(deptIds), fetchQueue(deptIds)]);
+    setLoading(false);
+  };
+
+  const refreshQueue = async () => {
+    if (userDepartmentIds.length > 0) {
+      await fetchQueue(userDepartmentIds);
+    }
+  };
+
+  useFocusEffect(
+    useCallback(() => {
+      if (user) fetchData();
+
+      refreshInterval.current = setInterval(() => {
+        if (userDepartmentIds.length > 0) {
+          fetchQueue(userDepartmentIds);
+        }
+      }, 10000);
+
+      return () => {
+        if (refreshInterval.current) {
+          clearInterval(refreshInterval.current);
+          refreshInterval.current = null;
+        }
+      };
+    }, [user])
+  );
+
+  const getDeptName = (departmentId: string | null): string => {
+    if (!departmentId) return 'Unknown';
+    const dept = departments.find(d => d.id === departmentId);
+    return dept?.name || 'Unknown';
+  };
+
+  const handleAnswerCall = async (item: QueueItem) => {
+    const supabase = getSupabaseClient();
+    if (!supabase || !user) return;
+
+    try {
+      const { error } = await supabase
+        .from('call_queue')
+        .update({
+          status: 'picked_up',
+          picked_up_by: user.id,
+          picked_up_at: new Date().toISOString(),
+        })
+        .eq('id', item.id);
+
+      if (error) {
+        console.log('Error updating queue item:', error);
+        return;
+      }
+
+      startCall(item.from_number);
+
+      await refreshQueue();
+    } catch (error) {
+      console.log('Error answering call:', error);
     }
   };
 
@@ -104,7 +232,7 @@ export default function PBXScreen() {
       </View>
       <View style={styles.cardContent}>
         <Text style={styles.cardTitle}>{item.name}</Text>
-        <Text style={styles.cardSubtitle}>{item.phone_number}</Text>
+        <Text style={styles.cardSubtitle}>{item.phone_number || 'No number assigned'}</Text>
         {item.description && (
           <Text style={styles.cardDescription} numberOfLines={1}>{item.description}</Text>
         )}
@@ -120,8 +248,8 @@ export default function PBXScreen() {
           <Ionicons name="person" size={20} color={colors.white} />
         </View>
         <View style={styles.queueInfo}>
-          <Text style={styles.cardTitle}>{item.caller_name || item.caller_number}</Text>
-          <Text style={styles.cardSubtitle}>{item.department_name}</Text>
+          <Text style={styles.cardTitle}>{item.from_number}</Text>
+          <Text style={styles.cardSubtitle}>{getDeptName(item.department_id)}</Text>
         </View>
         <View style={styles.waitBadge}>
           <Ionicons name="time-outline" size={12} color={colors.warning} />
@@ -129,7 +257,7 @@ export default function PBXScreen() {
         </View>
       </View>
       <View style={styles.queueActions}>
-        <TouchableOpacity style={[styles.queueBtn, styles.answerBtn]}>
+        <TouchableOpacity style={[styles.queueBtn, styles.answerBtn]} onPress={() => handleAnswerCall(item)}>
           <Ionicons name="call" size={16} color={colors.white} />
           <Text style={styles.answerText}>Answer</Text>
         </TouchableOpacity>

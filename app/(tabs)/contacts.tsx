@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity, TextInput, ActivityIndicator, Modal, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
 import { colors, spacing, fontSize, borderRadius, shadows } from '../../lib/theme';
 import { getSupabaseClient } from '../../lib/supabase';
 import { useAuth } from '../../contexts/AuthContext';
@@ -10,11 +11,16 @@ interface Contact {
   id: string;
   full_name: string;
   email: string;
+  avatar_url?: string;
+  company_name?: string;
+  account_type?: string;
+  is_company_admin?: boolean;
   phone_number?: string;
 }
 
 export default function ContactsScreen() {
   const { user } = useAuth();
+  const router = useRouter();
   const [search, setSearch] = useState('');
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [loading, setLoading] = useState(true);
@@ -23,6 +29,7 @@ export default function ContactsScreen() {
   const [newPhone, setNewPhone] = useState('');
   const [newEmail, setNewEmail] = useState('');
   const [saving, setSaving] = useState(false);
+  const [companyName, setCompanyName] = useState<string | null>(null);
 
   useEffect(() => {
     if (user) fetchContacts();
@@ -35,16 +42,90 @@ export default function ContactsScreen() {
       return;
     }
     try {
-      const { data, error } = await supabase
+      const { data: myProfile, error: profileError } = await supabase
         .from('profiles')
-        .select('*')
-        .eq('user_id', user.id)
+        .select('company_name')
+        .eq('id', user.id)
+        .single();
+
+      if (profileError || !myProfile?.company_name) {
+        setLoading(false);
+        return;
+      }
+
+      setCompanyName(myProfile.company_name);
+
+      const { data: teamMembers, error: teamError } = await supabase
+        .from('profiles')
+        .select('id, full_name, email, avatar_url, company_name, account_type, is_company_admin')
+        .eq('company_name', myProfile.company_name)
+        .neq('id', user.id)
         .order('full_name', { ascending: true });
-      if (!error && data) setContacts(data);
+
+      if (teamError) {
+        console.log('Error fetching team members:', teamError);
+        setLoading(false);
+        return;
+      }
+
+      if (teamMembers && teamMembers.length > 0) {
+        const memberIds = teamMembers.map(m => m.id);
+        const { data: phoneData } = await supabase
+          .from('phone_numbers')
+          .select('phone_number, assigned_to')
+          .in('assigned_to', memberIds)
+          .eq('is_active', true);
+
+        const phoneMap: Record<string, string> = {};
+        if (phoneData) {
+          for (const p of phoneData) {
+            if (p.assigned_to) {
+              phoneMap[p.assigned_to] = p.phone_number;
+            }
+          }
+        }
+
+        const contactsWithPhone: Contact[] = teamMembers.map(m => ({
+          ...m,
+          phone_number: phoneMap[m.id] || undefined,
+        }));
+
+        setContacts(contactsWithPhone);
+      } else {
+        setContacts([]);
+      }
     } catch (error) {
       console.log('Error fetching contacts:', error);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleCallContact = async (contact: Contact) => {
+    if (contact.phone_number) {
+      router.push({ pathname: '/dialpad', params: { phoneNumber: contact.phone_number } });
+      return;
+    }
+
+    const supabase = getSupabaseClient();
+    if (!supabase) return;
+
+    try {
+      const { data } = await supabase
+        .from('phone_numbers')
+        .select('phone_number')
+        .eq('assigned_to', contact.id)
+        .eq('is_active', true)
+        .limit(1)
+        .single();
+
+      if (data?.phone_number) {
+        router.push({ pathname: '/dialpad', params: { phoneNumber: data.phone_number } });
+      } else {
+        Alert.alert('No Phone Number', 'This contact does not have a phone number assigned.');
+      }
+    } catch {
+      Alert.alert('No Phone Number', 'This contact does not have a phone number assigned.');
     }
   };
 
@@ -53,16 +134,19 @@ export default function ContactsScreen() {
       Alert.alert('Error', 'Please enter a name');
       return;
     }
+    if (!newEmail.trim()) {
+      Alert.alert('Error', 'Please enter an email address');
+      return;
+    }
     const supabase = getSupabaseClient();
-    if (!supabase || !user) return;
+    if (!supabase || !user || !companyName) return;
 
     setSaving(true);
     try {
       const { error } = await supabase.from('profiles').insert({
-        user_id: user.id,
         full_name: newName.trim(),
-        phone_number: newPhone.trim() || null,
-        email: newEmail.trim() || null,
+        email: newEmail.trim(),
+        company_name: companyName,
       });
       if (error) throw error;
       setShowAddModal(false);
@@ -112,7 +196,7 @@ export default function ContactsScreen() {
         <Text style={styles.contactDetail}>{item.phone_number || item.email}</Text>
       </View>
       <View style={styles.actions}>
-        <TouchableOpacity style={styles.actionBtn}>
+        <TouchableOpacity style={styles.actionBtn} onPress={() => handleCallContact(item)}>
           <Ionicons name="call" size={18} color={colors.primary} />
         </TouchableOpacity>
         <TouchableOpacity style={styles.actionBtn}>
@@ -159,10 +243,10 @@ export default function ContactsScreen() {
             <Ionicons name="people-outline" size={48} color={colors.textMuted} />
           </View>
           <Text style={styles.emptyTitle}>
-            {search ? 'No contacts found' : 'No contacts yet'}
+            {search ? 'No contacts found' : 'No team members yet'}
           </Text>
           <Text style={styles.emptySubtitle}>
-            {search ? 'Try a different search term' : 'Add contacts to get started'}
+            {search ? 'Try a different search term' : 'Team members from your company will appear here'}
           </Text>
         </View>
       ) : (
@@ -210,7 +294,7 @@ export default function ContactsScreen() {
               </View>
 
               <View style={styles.modalInputContainer}>
-                <Text style={styles.modalLabel}>Email</Text>
+                <Text style={styles.modalLabel}>Email *</Text>
                 <TextInput
                   style={styles.modalInput}
                   placeholder="Email address"

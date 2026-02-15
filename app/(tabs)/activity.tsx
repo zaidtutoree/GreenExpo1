@@ -1,9 +1,10 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams } from 'expo-router';
 import { useFocusEffect } from '@react-navigation/native';
+import { Audio } from 'expo-av';
 import { colors, spacing, fontSize, borderRadius, shadows } from '../../lib/theme';
 import { getSupabaseClient } from '../../lib/supabase';
 import { useAuth } from '../../contexts/AuthContext';
@@ -24,24 +25,31 @@ interface CallHistory {
 
 interface Voicemail {
   id: string;
-  caller_number?: string;
-  caller_name?: string | null;
-  from_number?: string;
-  to_number?: string;
+  user_id: string;
+  from_number: string;
+  to_number: string;
+  recording_url: string;
+  recording_sid: string;
   duration: number;
-  is_read: boolean;
+  status: 'new' | 'listened';
+  transcription: string | null;
   created_at: string;
+  updated_at: string;
 }
 
 interface Recording {
   id: string;
-  call_id: string;
-  caller_number?: string;
-  caller_name?: string | null;
-  from_number?: string;
-  to_number?: string;
+  user_id: string;
+  call_sid: string;
+  recording_sid: string;
+  recording_url: string;
+  from_number: string;
+  to_number: string;
+  direction: string;
   duration: number;
+  transcription: string | null;
   created_at: string;
+  updated_at: string;
 }
 
 export default function ActivityScreen() {
@@ -52,6 +60,70 @@ export default function ActivityScreen() {
   const [voicemails, setVoicemails] = useState<Voicemail[]>([]);
   const [recordings, setRecordings] = useState<Recording[]>([]);
   const [loading, setLoading] = useState(true);
+  const [playingId, setPlayingId] = useState<string | null>(null);
+  const soundRef = useRef<Audio.Sound | null>(null);
+
+  const stopPlayback = useCallback(async () => {
+    if (soundRef.current) {
+      try {
+        await soundRef.current.stopAsync();
+        await soundRef.current.unloadAsync();
+      } catch (e) {}
+      soundRef.current = null;
+    }
+    setPlayingId(null);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (soundRef.current) {
+        soundRef.current.unloadAsync().catch(() => {});
+      }
+    };
+  }, []);
+
+  const handlePlay = useCallback(async (id: string, url: string, type: 'voicemail' | 'recording') => {
+    if (playingId === id) {
+      await stopPlayback();
+      return;
+    }
+
+    await stopPlayback();
+
+    try {
+      const { sound } = await Audio.Sound.createAsync(
+        { uri: url },
+        { shouldPlay: true }
+      );
+      soundRef.current = sound;
+      setPlayingId(id);
+
+      sound.setOnPlaybackStatusUpdate((status) => {
+        if (status.isLoaded && status.didJustFinish) {
+          stopPlayback();
+        }
+      });
+
+      if (type === 'voicemail') {
+        const supabase = getSupabaseClient();
+        if (supabase && user) {
+          supabase
+            .from('voicemails')
+            .update({ status: 'listened' })
+            .eq('id', id)
+            .eq('user_id', user.id)
+            .then(() => {
+              setVoicemails(prev =>
+                prev.map(v => v.id === id ? { ...v, status: 'listened' as const } : v)
+              );
+            });
+        }
+      }
+    } catch (error) {
+      console.log('Error playing audio:', error);
+      setPlayingId(null);
+    }
+  }, [playingId, stopPlayback, user]);
 
   const formatDuration = (s: number) => {
     if (!s || s === 0) return '0:00';
@@ -95,7 +167,6 @@ export default function ActivityScreen() {
     }
   }, [user]);
 
-  // Refresh data when tab is focused
   useFocusEffect(
     useCallback(() => {
       if (user) {
@@ -166,12 +237,17 @@ export default function ActivityScreen() {
   };
 
   const getDisplayNumber = (item: CallHistory) => {
-    // For outbound calls, show the number we called (to_number)
-    // For inbound calls, show the caller's number (from_number)
     if (item.direction === 'outbound') {
       return item.to_number || item.caller_number || item.from_number || 'Unknown';
     }
     return item.from_number || item.caller_number || item.to_number || 'Unknown';
+  };
+
+  const getRecordingDisplayNumber = (item: Recording) => {
+    if (item.direction === 'outbound') {
+      return item.to_number || item.from_number || 'Recording';
+    }
+    return item.from_number || item.to_number || 'Recording';
   };
 
   const renderCallItem = ({ item }: { item: CallHistory }) => (
@@ -205,53 +281,60 @@ export default function ActivityScreen() {
     </TouchableOpacity>
   );
 
-  const renderVoicemailItem = ({ item }: { item: Voicemail }) => (
-    <TouchableOpacity style={styles.card}>
-      <View style={[styles.iconWrapper, !item.is_read ? styles.iconPrimary : styles.iconMuted]}>
-        <Ionicons name="mail" size={18} color={!item.is_read ? colors.white : colors.textSecondary} />
-      </View>
-      <View style={styles.cardContent}>
-        <View style={styles.cardHeader}>
-          <Text style={[styles.cardTitle, !item.is_read && styles.unreadTitle]} numberOfLines={1}>
-            {item.caller_name || item.from_number || item.caller_number || item.to_number || 'Unknown Caller'}
-          </Text>
-          <Text style={styles.cardTime}>{formatTime(item.created_at)}</Text>
+  const renderVoicemailItem = ({ item }: { item: Voicemail }) => {
+    const isNew = item.status === 'new';
+    const isPlaying = playingId === item.id;
+    return (
+      <TouchableOpacity style={styles.card}>
+        <View style={[styles.iconWrapper, isNew ? styles.iconPrimary : styles.iconMuted]}>
+          <Ionicons name="mail" size={18} color={isNew ? colors.white : colors.textSecondary} />
         </View>
-        <View style={styles.cardMeta}>
-          <Text style={styles.cardSubtitle}>
-            {!item.is_read ? 'New voicemail' : 'Voicemail'}
-          </Text>
-          <Text style={styles.cardDuration}>{formatDuration(item.duration)}</Text>
+        <View style={styles.cardContent}>
+          <View style={styles.cardHeader}>
+            <Text style={[styles.cardTitle, isNew && styles.unreadTitle]} numberOfLines={1}>
+              {item.from_number || item.to_number || 'Unknown Caller'}
+            </Text>
+            <Text style={styles.cardTime}>{formatTime(item.created_at)}</Text>
+          </View>
+          <View style={styles.cardMeta}>
+            <Text style={styles.cardSubtitle}>
+              {isNew ? 'New voicemail' : 'Voicemail'}
+            </Text>
+            <Text style={styles.cardDuration}>{formatDuration(item.duration)}</Text>
+          </View>
         </View>
-      </View>
-      <TouchableOpacity style={styles.playBtn}>
-        <Ionicons name="play-circle" size={32} color={colors.primary} />
+        <TouchableOpacity style={styles.playBtn} onPress={() => handlePlay(item.id, item.recording_url, 'voicemail')}>
+          <Ionicons name={isPlaying ? 'pause-circle' : 'play-circle'} size={32} color={colors.primary} />
+        </TouchableOpacity>
       </TouchableOpacity>
-    </TouchableOpacity>
-  );
+    );
+  };
 
-  const renderRecordingItem = ({ item }: { item: Recording }) => (
-    <TouchableOpacity style={styles.card}>
-      <View style={[styles.iconWrapper, styles.iconInfo]}>
-        <Ionicons name="mic" size={18} color={colors.info} />
-      </View>
-      <View style={styles.cardContent}>
-        <View style={styles.cardHeader}>
-          <Text style={styles.cardTitle} numberOfLines={1}>
-            {item.caller_name || item.from_number || item.caller_number || item.to_number || 'Recording'}
-          </Text>
-          <Text style={styles.cardTime}>{formatTime(item.created_at)}</Text>
+  const renderRecordingItem = ({ item }: { item: Recording }) => {
+    const isPlaying = playingId === item.id;
+    return (
+      <TouchableOpacity style={styles.card}>
+        <View style={[styles.iconWrapper, styles.iconInfo]}>
+          <Ionicons name="mic" size={18} color={colors.info} />
         </View>
-        <View style={styles.cardMeta}>
-          <Text style={styles.cardSubtitle}>Call Recording</Text>
-          <Text style={styles.cardDuration}>{formatDuration(item.duration)}</Text>
+        <View style={styles.cardContent}>
+          <View style={styles.cardHeader}>
+            <Text style={styles.cardTitle} numberOfLines={1}>
+              {getRecordingDisplayNumber(item)}
+            </Text>
+            <Text style={styles.cardTime}>{formatTime(item.created_at)}</Text>
+          </View>
+          <View style={styles.cardMeta}>
+            <Text style={styles.cardSubtitle}>Call Recording</Text>
+            <Text style={styles.cardDuration}>{formatDuration(item.duration)}</Text>
+          </View>
         </View>
-      </View>
-      <TouchableOpacity style={styles.playBtn}>
-        <Ionicons name="play-circle" size={32} color={colors.info} />
+        <TouchableOpacity style={styles.playBtn} onPress={() => handlePlay(item.id, item.recording_url, 'recording')}>
+          <Ionicons name={isPlaying ? 'pause-circle' : 'play-circle'} size={32} color={colors.info} />
+        </TouchableOpacity>
       </TouchableOpacity>
-    </TouchableOpacity>
-  );
+    );
+  };
 
   const renderEmpty = (icon: string, text: string) => (
     <View style={styles.emptyContainer}>

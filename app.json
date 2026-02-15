@@ -13,7 +13,11 @@
       "bundleIdentifier": "com.greencaller.app",
       "infoPlist": {
         "NSMicrophoneUsageDescription": "GreenCaller needs access to your microphone for voice calls",
-        "UIBackgroundModes": ["audio", "voip", "remote-notification"]
+        "UIBackgroundModes": [
+          "audio",
+          "voip",
+          "remote-notification"
+        ]
       }
     },
     "android": {
@@ -59,7 +63,8 @@
             "kotlinVersion": "2.0.21"
           }
         }
-      ]
+      ],
+      "expo-audio"
     ],
     "experiments": {
       "typedRoutes": true
