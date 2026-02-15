@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams } from 'expo-router';
 import { useFocusEffect } from '@react-navigation/native';
-import { Audio } from 'expo-av';
+import { createAudioPlayer, AudioPlayer } from 'expo-audio';
 import { colors, spacing, fontSize, borderRadius, shadows } from '../../lib/theme';
 import { getSupabaseClient } from '../../lib/supabase';
 import { useAuth } from '../../contexts/AuthContext';
@@ -61,48 +61,40 @@ export default function ActivityScreen() {
   const [recordings, setRecordings] = useState<Recording[]>([]);
   const [loading, setLoading] = useState(true);
   const [playingId, setPlayingId] = useState<string | null>(null);
-  const soundRef = useRef<Audio.Sound | null>(null);
+  const playerRef = useRef<AudioPlayer | null>(null);
 
-  const stopPlayback = useCallback(async () => {
-    if (soundRef.current) {
+  const stopPlayback = useCallback(() => {
+    if (playerRef.current) {
       try {
-        await soundRef.current.stopAsync();
-        await soundRef.current.unloadAsync();
+        playerRef.current.pause();
+        playerRef.current.release();
       } catch (e) {}
-      soundRef.current = null;
+      playerRef.current = null;
     }
     setPlayingId(null);
   }, []);
 
   useEffect(() => {
     return () => {
-      if (soundRef.current) {
-        soundRef.current.unloadAsync().catch(() => {});
+      if (playerRef.current) {
+        try { playerRef.current.release(); } catch (e) {}
       }
     };
   }, []);
 
   const handlePlay = useCallback(async (id: string, url: string, type: 'voicemail' | 'recording') => {
     if (playingId === id) {
-      await stopPlayback();
+      stopPlayback();
       return;
     }
 
-    await stopPlayback();
+    stopPlayback();
 
     try {
-      const { sound } = await Audio.Sound.createAsync(
-        { uri: url },
-        { shouldPlay: true }
-      );
-      soundRef.current = sound;
+      const player = createAudioPlayer({ uri: url });
+      playerRef.current = player;
       setPlayingId(id);
-
-      sound.setOnPlaybackStatusUpdate((status) => {
-        if (status.isLoaded && status.didJustFinish) {
-          stopPlayback();
-        }
-      });
+      player.play();
 
       if (type === 'voicemail') {
         const supabase = getSupabaseClient();
