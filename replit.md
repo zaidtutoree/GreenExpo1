@@ -2,16 +2,18 @@
 
 ## Overview
 
-GreenCaller is a cross-platform business communication mobile application built with Expo and React Native. The app provides VoIP calling functionality via Twilio Voice, contact management, call history tracking, voicemail management, and PBX (Private Branch Exchange) features for business users. It targets iOS, Android, and web platforms using a single codebase with file-based routing through Expo Router.
+GreenCaller is a cross-platform business communication mobile application built with Expo and React Native. The app provides VoIP calling functionality via Telnyx, contact management, call history tracking, voicemail management, and PBX (Private Branch Exchange) features for business users. It targets iOS, Android, and web platforms using a single codebase with file-based routing through Expo Router. Priority platform is Android.
 
-## Recent Changes (December 2024)
+## Recent Changes (January 2026)
 
-- Added EAS Build configuration (`eas.json`) for development builds
-- Created CallContext for managing call state (mute, hold, transfer)
-- Added call-screen.tsx with in-call UI (timer, keypad, controls)
-- Created server/index.ts for Twilio token generation
-- Updated dialpad to navigate to call screen when making calls
+- Connected to separate Supabase project (wofpxloehneavpoiqpal.supabase.co)
+- Fixed call history saving with correct database columns (from_number, to_number, direction, status, duration)
+- Call history saves on both user-initiated and remote hang-ups
+- Activity tab shows correct phone number based on call direction
 - App identifiers: `com.greencaller.app` (iOS/Android)
+
+### Call History Table Schema (call_history)
+- id, from_number, to_number, direction, duration, status, user_id, created_at, call_sid, rate, cost, billing_group, rate_type
 
 ## User Preferences
 
