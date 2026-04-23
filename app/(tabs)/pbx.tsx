@@ -1,12 +1,14 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator, StatusBar, ScrollView, Dimensions, Modal, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
-import { colors, spacing, fontSize, borderRadius, shadows } from '../../lib/theme';
+import { colors, spacing, borderRadius } from '../../lib/theme';
 import { getSupabaseClient } from '../../lib/supabase';
 import { useAuth } from '../../contexts/AuthContext';
-import { useCall } from '../../contexts/CallContext';
+import type { RealtimeChannel } from '@supabase/supabase-js';
+
+const { width } = Dimensions.get('window');
 
 type TabType = 'departments' | 'queue';
 
@@ -14,140 +16,59 @@ interface Department {
   id: string;
   name: string;
   description: string | null;
-  company_name: string | null;
-  phone_number_id: string | null;
   phone_number: string | null;
+  status?: string;
+  icon?: any;
 }
 
 interface QueueItem {
   id: string;
-  call_sid: string | null;
   from_number: string;
   to_number: string;
-  company_name: string | null;
   department_id: string | null;
-  status: string;
-  picked_up_by: string | null;
-  picked_up_at: string | null;
-  connected_at: string | null;
   created_at: string;
-  wait_time: number;
+  wait_time?: string;
 }
+
+const DEPT_ICONS: Record<string, any> = {
+  'Sales': { icon: 'cash-outline', color: '#00D47E' },
+  'Support': { icon: 'headset-outline', color: '#3B82F6' },
+  'Tech': { icon: 'construct-outline', color: '#F59E0B' },
+  'Billing': { icon: 'receipt-outline', color: '#EF4444' },
+};
 
 export default function PBXScreen() {
   const { user } = useAuth();
-  const { startCall } = useCall();
   const [activeTab, setActiveTab] = useState<TabType>('departments');
   const [departments, setDepartments] = useState<Department[]>([]);
   const [queue, setQueue] = useState<QueueItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [userDepartmentIds, setUserDepartmentIds] = useState<string[]>([]);
-  const refreshInterval = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [selectedDept, setSelectedDept] = useState<Department | null>(null);
+  const [deptStats, setDeptStats] = useState<{ total: number; pickedUp: number; missed: number; phoneNumber: string | null }>({ total: 0, pickedUp: 0, missed: 0, phoneNumber: null });
+  const [statsLoading, setStatsLoading] = useState(false);
+  const deptIdsRef = useRef<string[]>([]);
+  const channelRef = useRef<RealtimeChannel | null>(null);
 
-  const formatWaitTime = (s: number) => {
-    const m = Math.floor(s / 60);
-    if (m < 1) return 'Just now';
-    if (m === 1) return '1 min';
-    if (m < 60) return `${m} mins`;
-    const h = Math.floor(m / 60);
-    return `${h}h ${m % 60}m`;
-  };
-
-  const tabs = [
-    { key: 'departments' as TabType, label: 'Departments', icon: 'business-outline' },
-    { key: 'queue' as TabType, label: 'Live Queue', icon: 'people-outline' },
-  ];
-
-  const fetchUserDepartmentIds = async (): Promise<string[]> => {
+  const fetchQueue = async (ids?: string[]) => {
+    const deptIds = ids || deptIdsRef.current;
+    if (deptIds.length === 0) return;
     const supabase = getSupabaseClient();
-    if (!supabase || !user) return [];
+    if (!supabase) return;
     try {
-      const { data, error } = await supabase
-        .from('department_members')
-        .select('department_id')
-        .eq('user_id', user.id);
-      if (!error && data) {
-        return data.map((row: any) => row.department_id);
+      // Run server-side cleanup first to remove ended calls
+      try {
+        await supabase.functions.invoke('telnyx-queue-cleanup');
+      } catch (e) {
+        // Non-fatal
       }
-    } catch (error) {
-      console.log('Error fetching department members:', error);
-    }
-    return [];
-  };
-
-  const fetchDepartments = async (deptIds: string[]) => {
-    const supabase = getSupabaseClient();
-    if (!supabase || !user || deptIds.length === 0) {
-      setDepartments([]);
-      return;
-    }
-    try {
-      const { data: deptData, error: deptError } = await supabase
-        .from('departments')
-        .select('*')
-        .in('id', deptIds)
-        .order('name', { ascending: true });
-
-      if (deptError || !deptData) {
-        setDepartments([]);
-        return;
-      }
-
-      const phoneNumberIds = deptData
-        .map((d: any) => d.phone_number_id)
-        .filter((id: any) => id != null);
-
-      let phoneMap: Record<string, string> = {};
-      if (phoneNumberIds.length > 0) {
-        const { data: phoneData } = await supabase
-          .from('phone_numbers')
-          .select('id, phone_number')
-          .in('id', phoneNumberIds);
-
-        if (phoneData) {
-          phoneMap = phoneData.reduce((acc: Record<string, string>, p: any) => {
-            acc[p.id] = p.phone_number;
-            return acc;
-          }, {});
-        }
-      }
-
-      const resolved: Department[] = deptData.map((d: any) => ({
-        id: d.id,
-        name: d.name,
-        description: d.description,
-        company_name: d.company_name,
-        phone_number_id: d.phone_number_id,
-        phone_number: d.phone_number_id ? (phoneMap[d.phone_number_id] || null) : null,
-      }));
-
-      setDepartments(resolved);
-    } catch (error) {
-      console.log('Error fetching departments:', error);
-    }
-  };
-
-  const fetchQueue = async (deptIds: string[]) => {
-    const supabase = getSupabaseClient();
-    if (!supabase || !user || deptIds.length === 0) {
-      setQueue([]);
-      return;
-    }
-    try {
-      const { data, error } = await supabase
+      const { data: queueData } = await supabase
         .from('call_queue')
         .select('*')
         .in('department_id', deptIds)
-        .eq('status', 'waiting')
+        .in('status', ['waiting', 'ringing'])
         .order('created_at', { ascending: true });
-
-      if (!error && data) {
-        const queueWithWaitTime = data.map((item: any) => ({
-          ...item,
-          wait_time: Math.floor((Date.now() - new Date(item.created_at).getTime()) / 1000),
-        }));
-        setQueue(queueWithWaitTime);
-      }
+      setQueue(queueData || []);
     } catch (error) {
       console.log('Error fetching queue:', error);
     }
@@ -155,193 +76,329 @@ export default function PBXScreen() {
 
   const fetchData = async () => {
     setLoading(true);
-    const deptIds = await fetchUserDepartmentIds();
-    setUserDepartmentIds(deptIds);
-    await Promise.all([fetchDepartments(deptIds), fetchQueue(deptIds)]);
-    setLoading(false);
-  };
+    const supabase = getSupabaseClient();
+    if (!supabase || !user) return;
 
-  const refreshQueue = async () => {
-    if (userDepartmentIds.length > 0) {
-      await fetchQueue(userDepartmentIds);
+    try {
+      // First try department_members (user is explicitly assigned)
+      const { data: deptMembers } = await supabase
+        .from('department_members')
+        .select('department_id')
+        .eq('user_id', user.id);
+      let ids = deptMembers?.map((m: any) => m.department_id) || [];
+
+      // If no explicit membership, try fetching all departments for the user's company
+      if (ids.length === 0) {
+        const { data: profile } = await supabase
+          .from('profiles')
+          .select('company_name')
+          .eq('id', user.id)
+          .single();
+
+        if (profile?.company_name) {
+          const { data: companyDepts } = await supabase
+            .from('departments')
+            .select('id')
+            .eq('company_name', profile.company_name);
+          ids = companyDepts?.map((d: any) => d.id) || [];
+        }
+      }
+
+      setUserDepartmentIds(ids);
+      deptIdsRef.current = ids;
+
+      if (ids.length > 0) {
+        const { data: deptData } = await supabase
+          .from('departments')
+          .select('*')
+          .in('id', ids)
+          .order('name', { ascending: true });
+        const mappedDepts = (deptData || []).map(d => ({
+          ...d,
+          status: 'ACTIVE',
+          icon: DEPT_ICONS[d.name]?.icon || 'business-outline'
+        }));
+        setDepartments(mappedDepts);
+
+        await fetchQueue(ids);
+      }
+    } catch (error) {
+      console.log('Error fetching PBX data:', error);
+    } finally {
+      setLoading(false);
     }
   };
 
   useFocusEffect(
     useCallback(() => {
-      if (user) fetchData();
+      fetchData();
 
-      refreshInterval.current = setInterval(() => {
-        if (userDepartmentIds.length > 0) {
-          fetchQueue(userDepartmentIds);
-        }
-      }, 10000);
+      // Subscribe to realtime changes on call_queue for instant updates
+      const supabase = getSupabaseClient();
+      if (supabase) {
+        channelRef.current = supabase
+          .channel('mobile-call-queue-changes')
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'public', table: 'call_queue' },
+            () => {
+              fetchQueue();
+            }
+          )
+          .subscribe();
+      }
+
+      // Poll every 2 seconds
+      const pollInterval = setInterval(() => {
+        fetchQueue();
+      }, 2000);
 
       return () => {
-        if (refreshInterval.current) {
-          clearInterval(refreshInterval.current);
-          refreshInterval.current = null;
+        if (channelRef.current) {
+          getSupabaseClient()?.removeChannel(channelRef.current);
+          channelRef.current = null;
         }
+        clearInterval(pollInterval);
       };
     }, [user])
   );
 
-  const getDeptName = (departmentId: string | null): string => {
-    if (!departmentId) return 'Unknown';
-    const dept = departments.find(d => d.id === departmentId);
-    return dept?.name || 'Unknown';
-  };
-
   const handleAnswerCall = async (item: QueueItem) => {
     const supabase = getSupabaseClient();
     if (!supabase || !user) return;
-
     try {
-      const { error } = await supabase
-        .from('call_queue')
-        .update({
-          status: 'picked_up',
-          picked_up_by: user.id,
-          picked_up_at: new Date().toISOString(),
-        })
-        .eq('id', item.id);
+      // Call the telnyx-pickup-call edge function to transfer the waiting caller to this agent
+      const { data, error } = await supabase.functions.invoke('telnyx-pickup-call', {
+        body: { queueId: item.id, userId: user.id },
+      });
 
       if (error) {
-        console.log('Error updating queue item:', error);
+        console.log('Pickup call error:', error);
         return;
       }
 
-      startCall(item.from_number);
-
-      await refreshQueue();
+      console.log('Pickup call response:', data);
+      fetchQueue();
     } catch (error) {
-      console.log('Error answering call:', error);
+      console.log('Error answering:', error);
     }
   };
 
-  const getDeptColor = (name: string) => {
-    const deptColors = ['#10B981', '#3B82F6', '#8B5CF6', '#EC4899', '#F59E0B'];
-    const index = name ? name.charCodeAt(0) % deptColors.length : 0;
-    return deptColors[index];
+  const calculateWaitTime = (createdAt: string) => {
+    const diff = Math.floor((new Date().getTime() - new Date(createdAt).getTime()) / 1000);
+    const mins = Math.floor(diff / 60);
+    const secs = diff % 60;
+    return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
   };
 
-  const renderDepartment = ({ item }: { item: Department }) => (
-    <TouchableOpacity style={styles.card}>
-      <View style={[styles.deptIcon, { backgroundColor: getDeptColor(item.name) + '20' }]}>
-        <Ionicons name="business" size={22} color={getDeptColor(item.name)} />
+  const openDeptModal = async (dept: Department) => {
+    setSelectedDept(dept);
+    setStatsLoading(true);
+    setDeptStats({ total: 0, pickedUp: 0, missed: 0, phoneNumber: dept.phone_number || null });
+
+    const supabase = getSupabaseClient();
+    if (!supabase) { setStatsLoading(false); return; }
+
+    try {
+      // Fetch call stats from call_queue for this department
+      const { data: queueHistory } = await supabase
+        .from('call_queue')
+        .select('status, picked_up_by')
+        .eq('department_id', dept.id);
+
+      const items = queueHistory || [];
+      const total = items.length;
+      const pickedUp = items.filter(i => i.picked_up_by != null || i.status === 'picked_up' || i.status === 'connected').length;
+      const missed = items.filter(i => i.status === 'abandoned' || i.status === 'missed').length;
+
+      // Look up the department's phone number via phone_number_id
+      let phoneNumber: string | null = null;
+      const phoneNumberId = (dept as any).phone_number_id;
+      if (phoneNumberId) {
+        const { data: phoneData } = await supabase
+          .from('phone_numbers')
+          .select('phone_number')
+          .eq('id', phoneNumberId)
+          .maybeSingle();
+        phoneNumber = phoneData?.phone_number || null;
+      }
+
+      setDeptStats({ total, pickedUp, missed, phoneNumber });
+    } catch (e) {
+      console.log('Error fetching dept stats:', e);
+    } finally {
+      setStatsLoading(false);
+    }
+  };
+
+  const renderDeptCard = (dept: Department) => (
+    <TouchableOpacity key={dept.id} style={styles.deptCard} onPress={() => openDeptModal(dept)} activeOpacity={0.7}>
+      <View style={[styles.deptIconContainer, { backgroundColor: '#F1F5F9' }]}>
+        <Ionicons name={dept.icon} size={24} color={colors.primary} />
       </View>
-      <View style={styles.cardContent}>
-        <Text style={styles.cardTitle}>{item.name}</Text>
-        <Text style={styles.cardSubtitle}>{item.phone_number || 'No number assigned'}</Text>
-        {item.description && (
-          <Text style={styles.cardDescription} numberOfLines={1}>{item.description}</Text>
-        )}
+      <Text style={styles.deptName}>{dept.name}</Text>
+      <View style={styles.deptStatus}>
+        <View style={[styles.statusDot, { backgroundColor: colors.primary }]} />
+        <Text style={styles.statusText}>{dept.status}</Text>
       </View>
-      <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
     </TouchableOpacity>
   );
 
-  const renderQueueItem = ({ item }: { item: QueueItem }) => (
-    <View style={styles.queueCard}>
-      <View style={styles.queueHeader}>
-        <View style={styles.callerAvatar}>
-          <Ionicons name="person" size={20} color={colors.white} />
+  const renderQueueItem = ({ item }: { item: QueueItem }) => {
+    const dept = departments.find(d => d.id === item.department_id);
+    return (
+      <View style={styles.queueCard}>
+        <View style={styles.queueAvatar}>
+          <Ionicons name="person" size={24} color="#94A3B8" />
         </View>
-        <View style={styles.queueInfo}>
-          <Text style={styles.cardTitle}>{item.from_number}</Text>
-          <Text style={styles.cardSubtitle}>{getDeptName(item.department_id)}</Text>
+        <View style={styles.queueMain}>
+          <Text style={styles.callerName}>{item.from_number}</Text>
+          <View style={styles.deptBadge}>
+            <Text style={styles.deptBadgeText}>{dept?.name.toUpperCase() || 'GENERAL'} QUEUE</Text>
+          </View>
         </View>
-        <View style={styles.waitBadge}>
-          <Ionicons name="time-outline" size={12} color={colors.warning} />
-          <Text style={styles.waitText}>{formatWaitTime(item.wait_time)}</Text>
+        <View style={styles.queueRight}>
+          <Text style={styles.waitTimeValue}>{calculateWaitTime(item.created_at)}</Text>
+          <Text style={styles.waitTimeLabel}>Wait Time</Text>
+          <TouchableOpacity style={styles.callActionButton} onPress={() => handleAnswerCall(item)}>
+            <Ionicons name="call" size={20} color="#FFF" />
+          </TouchableOpacity>
         </View>
       </View>
-      <View style={styles.queueActions}>
-        <TouchableOpacity style={[styles.queueBtn, styles.answerBtn]} onPress={() => handleAnswerCall(item)}>
-          <Ionicons name="call" size={16} color={colors.white} />
-          <Text style={styles.answerText}>Answer</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={[styles.queueBtn, styles.transferBtn]}>
-          <Ionicons name="arrow-redo" size={16} color={colors.textSecondary} />
-          <Text style={styles.transferText}>Transfer</Text>
-        </TouchableOpacity>
-      </View>
-    </View>
-  );
-
-  const renderEmpty = (icon: string, text: string, subtitle: string) => (
-    <View style={styles.emptyContainer}>
-      <View style={styles.emptyIconWrapper}>
-        <Ionicons name={icon as any} size={48} color={colors.textMuted} />
-      </View>
-      <Text style={styles.emptyTitle}>{text}</Text>
-      <Text style={styles.emptySubtitle}>{subtitle}</Text>
-    </View>
-  );
+    );
+  };
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
+      <StatusBar barStyle="dark-content" />
+
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>PBX</Text>
-        <View style={styles.liveIndicator}>
-          <View style={styles.liveDot} />
-          <Text style={styles.liveText}>Live</Text>
+        <Text style={styles.pageTitle}>PBX System</Text>
+      </View>
+
+      {/* Choice Selection (Pill Tabs) - Green Active State */}
+      <View style={styles.tabContainer}>
+        <View style={styles.pillBox}>
+          <TouchableOpacity
+            style={[styles.pill, activeTab === 'departments' && styles.activePill]}
+            onPress={() => setActiveTab('departments')}
+          >
+            <Text style={[styles.pillText, activeTab === 'departments' && styles.activePillText]}>Departments</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.pill, activeTab === 'queue' && styles.activePill]}
+            onPress={() => setActiveTab('queue')}
+          >
+            <Text style={[styles.pillText, activeTab === 'queue' && styles.activePillText]}>Live Queue</Text>
+            {queue.length > 0 && (
+              <View style={[styles.badge, activeTab === 'queue' && styles.activeBadge]}>
+                <Text style={[styles.badgeText, activeTab === 'queue' && styles.activeBadgeText]}>{queue.length}</Text>
+              </View>
+            )}
+          </TouchableOpacity>
         </View>
       </View>
 
-      <View style={styles.tabsWrapper}>
-        <View style={styles.tabsContainer}>
-          {tabs.map(tab => (
-            <TouchableOpacity
-              key={tab.key}
-              style={[styles.tab, activeTab === tab.key && styles.activeTab]}
-              onPress={() => setActiveTab(tab.key)}
-            >
-              <Ionicons
-                name={tab.icon as any}
-                size={16}
-                color={activeTab === tab.key ? colors.white : colors.textSecondary}
-              />
-              <Text style={[styles.tabText, activeTab === tab.key && styles.activeTabText]}>
-                {tab.label}
-              </Text>
-              {tab.key === 'queue' && queue.length > 0 && (
-                <View style={styles.badge}>
-                  <Text style={styles.badgeText}>{queue.length}</Text>
+      <ScrollView showsVerticalScrollIndicator={false}>
+        {activeTab === 'departments' ? (
+          <View style={styles.contentSection}>
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>My Departments</Text>
+              <TouchableOpacity>
+                <Text style={styles.seeAll}>See All</Text>
+              </TouchableOpacity>
+            </View>
+            <View style={styles.deptsGrid}>
+              {departments.map(renderDeptCard)}
+            </View>
+            {departments.length === 0 && !loading && (
+              <View style={styles.emptyState}>
+                <Text style={styles.emptyText}>No departments assigned</Text>
+              </View>
+            )}
+          </View>
+        ) : (
+          <View style={styles.contentSection}>
+            <View style={styles.queueHeaderContainer}>
+              <Text style={styles.sectionTitle}>Live Queues</Text>
+              {queue.length > 0 && (
+                <View style={styles.callingBadge}>
+                  <Text style={styles.callingBadgeText}>{queue.length} Calling</Text>
                 </View>
               )}
-            </TouchableOpacity>
-          ))}
-        </View>
-      </View>
+            </View>
+            <View style={styles.queueList}>
+              <FlatList
+                data={queue}
+                keyExtractor={item => item.id}
+                renderItem={renderQueueItem}
+                scrollEnabled={false}
+                ListEmptyComponent={
+                  <View style={styles.emptyState}>
+                    <Text style={styles.emptyText}>No calls waiting</Text>
+                  </View>
+                }
+              />
+            </View>
+          </View>
+        )}
+      </ScrollView>
 
-      {loading ? (
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={colors.primary} />
-        </View>
-      ) : activeTab === 'departments' ? (
-        departments.length === 0 ?
-          renderEmpty('business-outline', 'No departments', 'Configure your PBX departments') : (
-          <FlatList
-            data={departments}
-            keyExtractor={item => item.id}
-            renderItem={renderDepartment}
-            contentContainerStyle={styles.listContent}
-            showsVerticalScrollIndicator={false}
-          />
-        )
-      ) : (
-        queue.length === 0 ?
-          renderEmpty('people-outline', 'No calls in queue', 'Incoming calls will appear here') : (
-          <FlatList
-            data={queue}
-            keyExtractor={item => item.id}
-            renderItem={renderQueueItem}
-            contentContainerStyle={styles.listContent}
-            showsVerticalScrollIndicator={false}
-          />
-        )
-      )}
+      {/* Department Details Modal */}
+      <Modal
+        visible={!!selectedDept}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setSelectedDept(null)}
+      >
+        <Pressable style={styles.modalOverlay} onPress={() => setSelectedDept(null)}>
+          <Pressable style={styles.modalContent} onPress={() => {}}>
+            {selectedDept && (
+              <>
+                <View style={styles.modalHeader}>
+                  <View style={[styles.modalIconContainer, { backgroundColor: '#F1F5F9' }]}>
+                    <Ionicons name={selectedDept.icon || 'business-outline'} size={28} color={colors.primary} />
+                  </View>
+                  <TouchableOpacity style={styles.modalClose} onPress={() => setSelectedDept(null)}>
+                    <Ionicons name="close" size={22} color="#94A3B8" />
+                  </TouchableOpacity>
+                </View>
+
+                <Text style={styles.modalTitle}>{selectedDept.name}</Text>
+                {selectedDept.description && (
+                  <Text style={styles.modalDescription}>{selectedDept.description}</Text>
+                )}
+
+                {deptStats.phoneNumber && (
+                  <View style={styles.modalPhoneRow}>
+                    <Ionicons name="call-outline" size={16} color="#64748B" />
+                    <Text style={styles.modalPhoneText}>{deptStats.phoneNumber}</Text>
+                  </View>
+                )}
+
+                {statsLoading ? (
+                  <ActivityIndicator color={colors.primary} style={{ marginTop: 20 }} />
+                ) : (
+                  <View style={styles.modalStatsGrid}>
+                    <View style={styles.modalStatCard}>
+                      <Text style={styles.modalStatValue}>{deptStats.total}</Text>
+                      <Text style={styles.modalStatLabel}>Total Calls</Text>
+                    </View>
+                    <View style={styles.modalStatCard}>
+                      <Text style={[styles.modalStatValue, { color: colors.primary }]}>{deptStats.pickedUp}</Text>
+                      <Text style={styles.modalStatLabel}>Picked Up</Text>
+                    </View>
+                    <View style={styles.modalStatCard}>
+                      <Text style={[styles.modalStatValue, { color: '#EF4444' }]}>{deptStats.missed}</Text>
+                      <Text style={styles.modalStatLabel}>Missed</Text>
+                    </View>
+                  </View>
+                )}
+              </>
+            )}
+          </Pressable>
+        </Pressable>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -349,218 +406,324 @@ export default function PBXScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: colors.background,
+    backgroundColor: '#F8FAFC',
   },
   header: {
+    paddingHorizontal: 20,
+    paddingTop: 15,
+    paddingBottom: 10,
+  },
+  pageTitle: {
+    fontSize: 28,
+    fontWeight: '800',
+    color: '#0D1B2A',
+  },
+  tabContainer: {
+    paddingHorizontal: 20,
+    marginBottom: 20,
+  },
+  pillBox: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
-    paddingBottom: spacing.lg,
-    backgroundColor: colors.surface,
+    backgroundColor: '#F1F3F5',
+    borderRadius: 14,
+    padding: 4,
   },
-  headerTitle: {
-    fontSize: fontSize['3xl'],
-    fontWeight: '700',
-    color: colors.text,
-  },
-  liveIndicator: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.successLight,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
-    borderRadius: borderRadius.full,
-    gap: spacing.xs,
-  },
-  liveDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: colors.success,
-  },
-  liveText: {
-    fontSize: fontSize.xs,
-    fontWeight: '600',
-    color: colors.success,
-  },
-  tabsWrapper: {
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-    backgroundColor: colors.surface,
-  },
-  tabsContainer: {
-    flexDirection: 'row',
-    backgroundColor: colors.gray[100],
-    borderRadius: borderRadius.lg,
-    padding: spacing.xs,
-  },
-  tab: {
+  pill: {
     flex: 1,
-    flexDirection: 'row',
+    paddingVertical: 10,
     alignItems: 'center',
+    borderRadius: 12,
+    flexDirection: 'row',
     justifyContent: 'center',
-    paddingVertical: spacing.sm + 2,
-    borderRadius: borderRadius.md,
-    gap: spacing.xs,
+    gap: 6,
   },
-  activeTab: {
-    backgroundColor: colors.primary,
-    ...shadows.sm,
+  activePill: {
+    backgroundColor: colors.primary, // Vibrant Green Active State
+    shadowColor: colors.primary,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    elevation: 3,
   },
-  tabText: {
-    fontSize: fontSize.sm,
-    fontWeight: '600',
-    color: colors.textSecondary,
+  pillText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#64748B',
   },
-  activeTabText: {
-    color: colors.white,
+  activePillText: {
+    color: '#FFF',
   },
   badge: {
-    backgroundColor: colors.error,
-    paddingHorizontal: spacing.xs + 2,
-    paddingVertical: 1,
-    borderRadius: borderRadius.full,
-    marginLeft: spacing.xs,
+    backgroundColor: '#E6FAF2',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 8,
+  },
+  activeBadge: {
+    backgroundColor: 'rgba(255,255,255,1)',
   },
   badgeText: {
     fontSize: 10,
-    fontWeight: '700',
-    color: colors.white,
+    fontWeight: '800',
+    color: colors.primary,
   },
-  listContent: {
-    padding: spacing.lg,
-    gap: spacing.md,
+  activeBadgeText: {
+    color: colors.primary,
   },
-  card: {
+  contentSection: {
+    flex: 1,
+  },
+  sectionHeader: {
     flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: colors.surface,
-    borderRadius: borderRadius.xl,
-    padding: spacing.lg,
-    ...shadows.sm,
+    paddingHorizontal: 20,
+    marginBottom: 16,
   },
-  deptIcon: {
+  sectionTitle: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: '#0D1B2A',
+  },
+  seeAll: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.primary,
+  },
+  deptsGrid: {
+    paddingHorizontal: 20,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+    paddingBottom: 25,
+  },
+  deptCard: {
+    width: (width - 52) / 2,
+    backgroundColor: '#FFF',
+    borderRadius: 24,
+    padding: 20,
+    borderWidth: 1,
+    borderColor: '#F1F5F9',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.02,
+    shadowRadius: 8,
+    elevation: 1,
+  },
+  deptIconContainer: {
     width: 48,
     height: 48,
-    borderRadius: borderRadius.lg,
+    borderRadius: 16,
     justifyContent: 'center',
     alignItems: 'center',
+    marginBottom: 12,
   },
-  cardContent: {
-    flex: 1,
-    marginLeft: spacing.md,
+  deptName: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#0D1B2A',
+    marginBottom: 6,
   },
-  cardTitle: {
-    fontSize: fontSize.base,
-    fontWeight: '600',
-    color: colors.text,
-  },
-  cardSubtitle: {
-    fontSize: fontSize.sm,
-    color: colors.textSecondary,
-    marginTop: 2,
-  },
-  cardDescription: {
-    fontSize: fontSize.xs,
-    color: colors.textMuted,
-    marginTop: 4,
-  },
-  queueCard: {
-    backgroundColor: colors.surface,
-    borderRadius: borderRadius.xl,
-    padding: spacing.lg,
-    ...shadows.sm,
-  },
-  queueHeader: {
+  deptStatus: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: spacing.md,
+    gap: 6,
   },
-  callerAvatar: {
+  statusDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
+  statusText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#94A3B8',
+    letterSpacing: 0.5,
+  },
+  queueHeaderContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    gap: 12,
+    marginBottom: 20,
+  },
+  callingBadge: {
+    backgroundColor: '#E6FAF2',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 12,
+  },
+  callingBadgeText: {
+    color: colors.primary,
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  queueList: {
+    paddingHorizontal: 20,
+    paddingBottom: 30,
+  },
+  queueCard: {
+    backgroundColor: '#FFF',
+    borderRadius: 24,
+    padding: 18,
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: '#F1F5F9',
+    borderLeftWidth: 4,
+    borderLeftColor: colors.primary,
+  },
+  queueAvatar: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: '#F1F5F9',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 16,
+  },
+  queueMain: {
+    flex: 1,
+  },
+  callerName: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#0D1B2A',
+  },
+  deptBadge: {
+    marginTop: 8,
+    backgroundColor: '#E6FAF2',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 8,
+    alignSelf: 'flex-start',
+  },
+  deptBadgeText: {
+    color: colors.primary,
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+  },
+  queueRight: {
+    alignItems: 'flex-end',
+    gap: 2,
+  },
+  waitTimeValue: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: colors.primary,
+  },
+  waitTimeLabel: {
+    fontSize: 10,
+    color: '#94A3B8',
+    fontWeight: '700',
+    marginBottom: 8,
+  },
+  callActionButton: {
     width: 44,
     height: 44,
     borderRadius: 22,
     backgroundColor: colors.primary,
     justifyContent: 'center',
     alignItems: 'center',
+    shadowColor: colors.primary,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 6,
+    elevation: 3,
   },
-  queueInfo: {
+  emptyState: {
+    alignItems: 'center',
+    paddingVertical: 40,
+  },
+  emptyText: {
+    color: '#94A3B8',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  modalOverlay: {
     flex: 1,
-    marginLeft: spacing.md,
+    backgroundColor: 'rgba(0,0,0,0.4)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 30,
   },
-  waitBadge: {
+  modalContent: {
+    width: '100%',
+    backgroundColor: '#FFF',
+    borderRadius: 24,
+    padding: 24,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  modalIconContainer: {
+    width: 52,
+    height: 52,
+    borderRadius: 18,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  modalClose: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    backgroundColor: '#F1F5F9',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  modalTitle: {
+    fontSize: 22,
+    fontWeight: '800',
+    color: '#0D1B2A',
+    marginBottom: 4,
+  },
+  modalDescription: {
+    fontSize: 14,
+    color: '#64748B',
+    fontWeight: '500',
+    marginBottom: 12,
+  },
+  modalPhoneRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: colors.warningLight,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xs,
-    borderRadius: borderRadius.md,
-    gap: 4,
+    gap: 8,
+    backgroundColor: '#F8FAFC',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 12,
+    marginBottom: 20,
   },
-  waitText: {
-    fontSize: fontSize.xs,
+  modalPhoneText: {
+    fontSize: 15,
     fontWeight: '600',
-    color: colors.warning,
+    color: '#0D1B2A',
   },
-  queueActions: {
+  modalStatsGrid: {
     flexDirection: 'row',
-    gap: spacing.md,
+    gap: 10,
   },
-  queueBtn: {
+  modalStatCard: {
     flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: spacing.sm + 2,
-    borderRadius: borderRadius.lg,
-    gap: spacing.xs,
-  },
-  answerBtn: {
-    backgroundColor: colors.primary,
-  },
-  answerText: {
-    fontSize: fontSize.sm,
-    fontWeight: '600',
-    color: colors.white,
-  },
-  transferBtn: {
-    backgroundColor: colors.gray[100],
-  },
-  transferText: {
-    fontSize: fontSize.sm,
-    fontWeight: '600',
-    color: colors.textSecondary,
-  },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
+    backgroundColor: '#F8FAFC',
+    borderRadius: 16,
+    padding: 14,
     alignItems: 'center',
   },
-  emptyContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: spacing['3xl'],
+  modalStatValue: {
+    fontSize: 24,
+    fontWeight: '800',
+    color: '#0D1B2A',
+    marginBottom: 4,
   },
-  emptyIconWrapper: {
-    width: 100,
-    height: 100,
-    borderRadius: 50,
-    backgroundColor: colors.gray[100],
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: spacing.xl,
-  },
-  emptyTitle: {
-    fontSize: fontSize.lg,
-    fontWeight: '600',
-    color: colors.text,
-    marginBottom: spacing.xs,
-  },
-  emptySubtitle: {
-    fontSize: fontSize.sm,
-    color: colors.textSecondary,
+  modalStatLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#94A3B8',
+    textAlign: 'center',
   },
 });

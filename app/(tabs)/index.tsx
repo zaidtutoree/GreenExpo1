@@ -1,16 +1,16 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl, Dimensions, StatusBar, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useAuth } from '../../contexts/AuthContext';
 import { getSupabaseClient, isSupabaseConfigured } from '../../lib/supabase';
-import { colors, spacing, fontSize, borderRadius, shadows } from '../../lib/theme';
-import { formatDistanceToNow } from 'date-fns';
+import { colors } from '../../lib/theme';
+
+const { width } = Dimensions.get('window');
 
 interface UserProfile {
   phone_number: string;
-  name?: string;
 }
 
 interface CallRecord {
@@ -23,20 +23,16 @@ interface CallRecord {
   status: string;
 }
 
-interface Stats {
-  totalCalls: number;
-  missedCalls: number;
-  totalVoicemails: number;
-  totalContacts: number;
-}
-
 export default function HomeScreen() {
   const { user, logout } = useAuth();
   const [refreshing, setRefreshing] = useState(false);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [callHistory, setCallHistory] = useState<CallRecord[]>([]);
-  const [voicemails, setVoicemails] = useState<any[]>([]);
-  const [contacts, setContacts] = useState<any[]>([]);
+  const [stats, setStats] = useState({
+    totalCalls: 0,
+    missedCalls: 0,
+    totalVoicemails: 0,
+  });
 
   useEffect(() => {
     if (isSupabaseConfigured && user) {
@@ -44,12 +40,25 @@ export default function HomeScreen() {
     }
   }, [user]);
 
+  const handleLogout = () => {
+    Alert.alert('Log Out', 'Are you sure you want to log out?', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Log Out',
+        style: 'destructive',
+        onPress: async () => {
+          await logout();
+          router.replace('/');
+        },
+      },
+    ]);
+  };
+
   const fetchData = async () => {
     await Promise.all([
       fetchUserProfile(),
       fetchCallHistory(),
-      fetchVoicemails(),
-      fetchContacts(),
+      fetchVoicemailCount(),
     ]);
   };
 
@@ -63,22 +72,13 @@ export default function HomeScreen() {
     const supabase = getSupabaseClient();
     if (!supabase || !user) return;
     try {
-      // Get the phone number for this user (assigned_to column links to profiles.id)
-      let { data, error } = await supabase
+      let { data } = await supabase
         .from('phone_numbers')
         .select('*')
         .eq('assigned_to', user.id)
         .maybeSingle();
-      
-      console.log('Phone number query result:', data, 'Error:', error);
-      
       if (data && data.phone_number) {
-        console.log('Setting phone number:', data.phone_number);
-        setUserProfile({
-          phone_number: data.phone_number,
-        });
-      } else {
-        console.log('No phone number found for user');
+        setUserProfile({ phone_number: data.phone_number });
       }
     } catch (error) {
       console.log('Error fetching profile:', error);
@@ -93,263 +93,169 @@ export default function HomeScreen() {
         .from('call_history')
         .select('*')
         .eq('user_id', user.id)
+        .neq('status', 'ringing')
+        .neq('status', 'connecting')
         .order('created_at', { ascending: false });
-      setCallHistory(data || []);
+
+      const calls = data || [];
+      setCallHistory(calls.slice(0, 10)); // Keep only recent for list
+
+      // Calculate Stats
+      const missed = calls.filter(c => c.status === 'missed' || c.direction === 'missed').length;
+      setStats(prev => ({
+        ...prev,
+        totalCalls: calls.length,
+        missedCalls: missed,
+      }));
+
     } catch (error) {
       console.log('Error fetching call history:', error);
     }
   };
 
-  const fetchVoicemails = async () => {
+  const fetchVoicemailCount = async () => {
     const supabase = getSupabaseClient();
     if (!supabase || !user) return;
     try {
-      const { data } = await supabase
+      // Assuming 'voicemails' is the table name
+      const { count } = await supabase
         .from('voicemails')
-        .select('*')
+        .select('*', { count: 'exact', head: true })
         .eq('user_id', user.id);
-      setVoicemails(data || []);
+
+      setStats(prev => ({
+        ...prev,
+        totalVoicemails: count || 0,
+      }));
     } catch (error) {
       console.log('Error fetching voicemails:', error);
     }
   };
 
-  const fetchContacts = async () => {
-    const supabase = getSupabaseClient();
-    if (!supabase || !user) return;
-    try {
-      const { data } = await supabase
-        .from('profiles')
-        .select('id')
-        .eq('user_id', user.id);
-      setContacts(data || []);
-    } catch (error) {
-      console.log('Error fetching contacts:', error);
-    }
-  };
-
-  const handleLogout = async () => {
-    await logout();
-    router.replace('/');
-  };
-
   const formatPhoneNumber = (phone: string) => {
-    if (!phone) return '';
-    if (phone.startsWith('+44')) {
-      const cleaned = phone.replace('+44', '0');
-      if (cleaned.length === 11) {
-        return `${cleaned.slice(0, 5)} ${cleaned.slice(5, 8)} ${cleaned.slice(8)}`;
-      }
-    }
+    if (!phone) return '+1 (555) 012-3456';
     return phone;
   };
 
-  const stats: Stats = {
-    totalCalls: callHistory.length,
-    missedCalls: callHistory.filter((c: CallRecord) => c.direction === 'missed' || c.status === 'missed').length,
-    totalVoicemails: voicemails.length,
-    totalContacts: contacts.length,
-  };
+  const renderRecentActivity = () => {
+    return callHistory.map((call) => {
+      const isOutbound = call.direction === 'outbound';
+      // Outbound calls are never "missed" — only inbound unanswered calls are missed
+      const isMissed = !isOutbound && (call.status === 'missed' || call.status === 'no-answer' || call.status === 'busy' || call.status === 'failed' || call.direction === 'missed' || (!call.duration && call.status !== 'completed' && call.status !== 'in-progress'));
+      const isIncoming = call.direction === 'inbound';
 
-  const recentCalls = callHistory.slice(0, 3);
-  const userEmail = user?.email || 'User';
-  const userInitials = userEmail.slice(0, 2).toUpperCase();
+      let iconName: any = 'checkmark';
+      let iconColor = colors.success;
+      let iconBg = '#F0FAF5';
+
+      if (isMissed) {
+        iconName = 'close';
+        iconColor = colors.error;
+        iconBg = '#FFF5F5';
+      } else if (!isIncoming) {
+        iconName = 'arrow-up';
+        iconColor = '#6C757D';
+        iconBg = '#F8F9FA';
+      }
+
+      const displayPhone = call.direction === 'outbound' ? call.to_number : call.from_number;
+      const displayTitle = displayPhone || 'Unknown Caller';
+
+      return (
+        <View key={call.id} style={styles.activityCard}>
+          <View style={[styles.activityIconContainer, { backgroundColor: iconBg }]}>
+            <Ionicons name={iconName} size={20} color={iconColor} />
+          </View>
+          <View style={styles.activityInfo}>
+            <Text style={styles.activityTitle}>{displayTitle}</Text>
+            <Text style={[styles.activitySubtitle, isMissed && { color: colors.error }]}>
+              {isMissed ? 'Missed Call' : `${call.direction.charAt(0).toUpperCase() + call.direction.slice(1)}`}
+            </Text>
+          </View>
+          <Text style={styles.activityTime}>{new Date(call.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</Text>
+        </View>
+      );
+    });
+  };
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
+      <StatusBar barStyle="dark-content" />
       <ScrollView
-        style={styles.scrollView}
         showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl 
-            refreshing={refreshing} 
-            onRefresh={onRefresh} 
-            tintColor={colors.primary}
-          />
-        }
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
+        contentContainerStyle={styles.scrollContent}
       >
-        {/* User Profile Header */}
-        <View style={styles.header}>
-          <View style={styles.headerLeft}>
-            <View style={styles.avatar}>
-              <Text style={styles.avatarText}>{userInitials}</Text>
-            </View>
-            <View style={styles.headerInfo}>
-              <Text style={styles.userEmail}>{userEmail}</Text>
-              <Text style={styles.welcomeText}>Welcome back</Text>
-            </View>
-          </View>
-          <TouchableOpacity
-            onPress={handleLogout}
-            style={styles.logoutButton}
-            activeOpacity={0.7}
-          >
-            <Ionicons name="log-out-outline" size={16} color={colors.textMuted} />
-            <Text style={styles.logoutText}>Logout</Text>
+        {/* Top Bar with Logout */}
+        <View style={styles.topBar}>
+          <View />
+          <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}>
+            <Ionicons name="log-out-outline" size={22} color="#64748B" />
           </TouchableOpacity>
         </View>
 
-        {/* Hero Section with Phone Number */}
-        <View style={styles.heroSection}>
-          <View style={styles.heroCard}>
-            <View style={styles.heroContent}>
-              <View style={styles.phoneIconWrapper}>
-                <Ionicons name="call-outline" size={28} color={colors.primary} />
-              </View>
-              <Text style={styles.businessLabel}>YOUR BUSINESS NUMBER</Text>
-              <Text style={styles.businessNumber}>
-                {userProfile?.phone_number ? formatPhoneNumber(userProfile.phone_number) : 'No number assigned'}
-              </Text>
+        {/* Main Business Number Card */}
+        <View style={styles.mainNumberCard}>
+          <View style={styles.cardHeader}>
+            <Text style={styles.cardLabel}>ACTIVE BUSINESS NUMBER</Text>
+            <View style={styles.onlineBadge}>
+              <View style={styles.onlineDot} />
+              <Text style={styles.onlineText}>ONLINE</Text>
             </View>
-
-            {/* Quick Action Buttons */}
-            <View style={styles.quickActions}>
-              <TouchableOpacity
-                style={styles.primaryButton}
-                onPress={() => router.push('/(tabs)/dialpad')}
-                activeOpacity={0.8}
-              >
-                <Ionicons name="call-outline" size={18} color={colors.white} />
-                <Text style={styles.primaryButtonText}>Make Call</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.secondaryButton}
-                onPress={() => router.push('/(tabs)/contacts')}
-                activeOpacity={0.8}
-              >
-                <Ionicons name="people-outline" size={18} color={colors.text} />
-                <Text style={styles.secondaryButtonText}>Contacts</Text>
-              </TouchableOpacity>
-            </View>
+          </View>
+          <View style={styles.numberRow}>
+            <Text style={styles.mainNumber}>
+              {userProfile ? formatPhoneNumber(userProfile.phone_number) : '+1 (555) 012-3456'}
+            </Text>
+            <TouchableOpacity style={styles.copyButton}>
+              <Ionicons name="copy-outline" size={20} color="#6C757D" />
+            </TouchableOpacity>
           </View>
         </View>
 
         {/* Stats Grid */}
-        <View style={styles.statsSection}>
-          <Text style={styles.sectionTitle}>OVERVIEW</Text>
-          <View style={styles.statsGrid}>
-            <TouchableOpacity
-              style={styles.statCard}
-              onPress={() => router.push('/(tabs)/activity')}
-              activeOpacity={0.7}
-            >
-              <View style={[styles.statIcon, { backgroundColor: '#dbeafe' }]}>
-                <Ionicons name="call-outline" size={20} color="#3b82f6" />
-              </View>
-              <Text style={styles.statValue}>{stats.totalCalls}</Text>
-              <Text style={styles.statLabel}>Total Calls</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.statCard}
-              onPress={() => router.push('/(tabs)/activity')}
-              activeOpacity={0.7}
-            >
-              <View style={[styles.statIcon, { backgroundColor: '#fee2e2' }]}>
-                <Ionicons name="call-outline" size={20} color="#ef4444" />
-              </View>
-              <Text style={styles.statValue}>{stats.missedCalls}</Text>
-              <Text style={styles.statLabel}>Missed Calls</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.statCard}
-              onPress={() => router.push('/(tabs)/activity')}
-              activeOpacity={0.7}
-            >
-              <View style={[styles.statIcon, { backgroundColor: '#ede9fe' }]}>
-                <Ionicons name="mail-outline" size={20} color="#8b5cf6" />
-              </View>
-              <Text style={styles.statValue}>{stats.totalVoicemails}</Text>
-              <Text style={styles.statLabel}>Voicemails</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.statCard}
-              onPress={() => router.push('/(tabs)/contacts')}
-              activeOpacity={0.7}
-            >
-              <View style={[styles.statIcon, { backgroundColor: colors.primaryLight }]}>
-                <Ionicons name="people-outline" size={20} color={colors.primary} />
-              </View>
-              <Text style={styles.statValue}>{stats.totalContacts}</Text>
-              <Text style={styles.statLabel}>Contacts</Text>
-            </TouchableOpacity>
+        <View style={styles.statsGrid}>
+          <View style={styles.statCard}>
+            <Text style={styles.statLabel}>CALLS</Text>
+            <Text style={styles.statValue}>{stats.totalCalls}</Text>
+          </View>
+          <View style={styles.statCard}>
+            <Text style={styles.statLabel}>MISSED CALLS</Text>
+            <Text style={styles.statValue}>{stats.missedCalls}</Text>
+          </View>
+          <View style={styles.statCard}>
+            <Text style={styles.statLabel}>VOICEMAILS</Text>
+            <Text style={styles.statValue}>{stats.totalVoicemails}</Text>
           </View>
         </View>
 
-        {/* Recent Activity */}
-        {recentCalls.length > 0 && (
-          <View style={styles.recentSection}>
-            <View style={styles.recentHeader}>
-              <Text style={styles.recentTitle}>Recent Activity</Text>
-              <TouchableOpacity
-                onPress={() => router.push('/(tabs)/activity')}
-                activeOpacity={0.7}
-              >
-                <Text style={styles.viewAllText}>View All</Text>
-              </TouchableOpacity>
+        {/* Action Buttons */}
+        <View style={styles.actionsGrid}>
+          <TouchableOpacity
+            style={styles.newCallBtn}
+            onPress={() => router.push('/(tabs)/dialpad')}
+          >
+            <Ionicons name="call" size={24} color="#FFF" />
+            <Text style={styles.newCallText}>New Call</Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* Recent Activity Header */}
+        <View style={styles.sectionHeader}>
+          <Text style={styles.sectionTitle}>Recent Activity</Text>
+          <TouchableOpacity onPress={() => router.push('/(tabs)/activity')}>
+            <Text style={styles.seeAll}>See All</Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* Activity List */}
+        <View style={styles.activityList}>
+          {callHistory.length > 0 ? renderRecentActivity() : (
+            <View style={styles.emptyActivity}>
+              <Text style={styles.emptyText}>No recent activity</Text>
             </View>
-
-            <View style={styles.recentList}>
-              {recentCalls.map((call: CallRecord) => {
-                const phoneNumber = call.direction === 'outbound' ? call.to_number : call.from_number;
-                const isMissed = call.direction === 'missed' || call.status === 'missed';
-                const initials = phoneNumber ? phoneNumber.slice(0, 2) : 'UN';
-
-                return (
-                  <View key={call.id} style={styles.recentCallCard}>
-                    <View style={[
-                      styles.callAvatar,
-                      { backgroundColor: isMissed ? '#fee2e2' : colors.surface }
-                    ]}>
-                      <Text style={[
-                        styles.callAvatarText,
-                        { color: isMissed ? '#ef4444' : colors.text }
-                      ]}>
-                        {initials}
-                      </Text>
-                    </View>
-
-                    <View style={styles.callInfo}>
-                      <Text style={[
-                        styles.callNumber,
-                        isMissed && { color: '#ef4444' }
-                      ]} numberOfLines={1}>
-                        {formatPhoneNumber(phoneNumber)}
-                      </Text>
-                      <Text style={styles.callMeta}>
-                        {isMissed ? 'Missed' : 
-                         call.direction === 'outbound' ? 'Outgoing' : 'Incoming'} • {' '}
-                        {formatDistanceToNow(new Date(call.created_at), { addSuffix: true })}
-                      </Text>
-                    </View>
-
-                    <View style={[
-                      styles.callIconBadge,
-                      {
-                        backgroundColor: call.direction === 'outbound' ? colors.primaryLight :
-                                       isMissed ? '#fee2e2' : '#dcfce7'
-                      }
-                    ]}>
-                      <Ionicons
-                        name={call.direction === 'outbound' ? 'call-outline' :
-                              isMissed ? 'call-outline' : 'call-outline'}
-                        size={16}
-                        color={call.direction === 'outbound' ? colors.primary :
-                               isMissed ? '#ef4444' : '#16a34a'}
-                        style={call.direction === 'outbound' && { transform: [{ rotate: '180deg' }] }}
-                      />
-                    </View>
-                  </View>
-                );
-              })}
-            </View>
-          </View>
-        )}
-
-        {/* Bottom Spacing */}
-        <View style={{ height: 100 }} />
+          )}
+        </View>
       </ScrollView>
     </SafeAreaView>
   );
@@ -358,246 +264,207 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: colors.background,
+    backgroundColor: '#F8FAFC',
   },
-  scrollView: {
-    flex: 1,
+  scrollContent: {
+    padding: 20,
+    paddingBottom: 40,
   },
-  header: {
+  topBar: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
-    paddingBottom: spacing.sm,
+    marginBottom: 16,
   },
-  headerLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-  },
-  avatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.primary,
-    opacity: 0.1,
-    borderWidth: 2,
-    borderColor: `${colors.primary}33`,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  avatarText: {
-    fontSize: fontSize.sm,
-    fontWeight: '600',
-    color: colors.primary,
-    opacity: 1,
-  },
-  headerInfo: {
-    gap: 2,
-  },
-  userEmail: {
-    fontSize: fontSize.sm,
-    fontWeight: '600',
-    color: colors.text,
-  },
-  welcomeText: {
-    fontSize: fontSize.xs,
-    color: colors.textMuted,
+  greeting: {
+    fontSize: 24,
+    fontWeight: '800',
+    color: '#0F172A',
   },
   logoutButton: {
-    flexDirection: 'row',
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: '#F1F5F9',
+    justifyContent: 'center',
     alignItems: 'center',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderRadius: borderRadius.lg,
   },
-  logoutText: {
-    fontSize: fontSize.sm,
-    color: colors.textMuted,
-  },
-  heroSection: {
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.lg,
-    paddingBottom: spacing.xl,
-  },
-  heroCard: {
-    backgroundColor: colors.surface,
+  mainNumberCard: {
+    backgroundColor: '#FFF',
+    borderRadius: 24,
+    padding: 24,
+    marginBottom: 20,
     borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: borderRadius['3xl'],
-    padding: spacing.xl,
-    ...shadows.sm,
+    borderColor: '#F1F5F9',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.03,
+    shadowRadius: 10,
+    elevation: 2,
   },
-  heroContent: {
+  cardHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: spacing.xl,
+    marginBottom: 16,
   },
-  phoneIconWrapper: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: colors.primaryLight,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: spacing.lg,
-  },
-  businessLabel: {
-    fontSize: fontSize.xs,
-    fontWeight: '500',
-    color: colors.textMuted,
-    letterSpacing: 1.5,
-    marginBottom: spacing.sm,
-  },
-  businessNumber: {
-    fontSize: fontSize['3xl'],
+  cardLabel: {
+    fontSize: 12,
     fontWeight: '700',
-    color: colors.text,
-    letterSpacing: 0.5,
-  },
-  quickActions: {
-    flexDirection: 'row',
-    gap: spacing.md,
-  },
-  primaryButton: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.primary,
-    borderRadius: borderRadius.xl,
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.lg,
-    gap: spacing.sm,
-    ...shadows.sm,
-  },
-  primaryButtonText: {
-    color: colors.white,
-    fontSize: fontSize.base,
-    fontWeight: '600',
-  },
-  secondaryButton: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.gray[100],
-    borderRadius: borderRadius.xl,
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.lg,
-    gap: spacing.sm,
-  },
-  secondaryButtonText: {
-    color: colors.text,
-    fontSize: fontSize.base,
-    fontWeight: '600',
-  },
-  statsSection: {
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.xl,
-  },
-  sectionTitle: {
-    fontSize: fontSize.sm,
-    fontWeight: '600',
-    color: colors.textSecondary,
+    color: '#94A3B8',
     letterSpacing: 1,
-    marginBottom: spacing.md,
+  },
+  onlineBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#E6FAF2',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 12,
+    gap: 4,
+  },
+  onlineDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: colors.primary,
+  },
+  onlineText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: colors.primary,
+  },
+  numberRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  mainNumber: {
+    fontSize: 28,
+    fontWeight: '800',
+    color: '#0F172A',
+    letterSpacing: -0.5,
+  },
+  copyButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: '#F1F5F9',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   statsGrid: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.md,
+    gap: 12,
+    marginBottom: 25,
   },
   statCard: {
-    width: '47.5%',
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: borderRadius['2xl'],
-    padding: spacing.lg,
-    ...shadows.sm,
-  },
-  statIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: borderRadius.xl,
-    justifyContent: 'center',
+    flex: 1,
+    backgroundColor: '#FFF',
+    borderRadius: 20,
+    padding: 16,
     alignItems: 'center',
-    marginBottom: spacing.md,
-  },
-  statValue: {
-    fontSize: fontSize['3xl'],
-    fontWeight: '700',
-    color: colors.text,
-    marginBottom: spacing.xs,
+    borderWidth: 1,
+    borderColor: '#F1F5F9',
   },
   statLabel: {
-    fontSize: fontSize.xs,
-    color: colors.textMuted,
-    fontWeight: '500',
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#94A3B8',
+    marginBottom: 8,
+    textAlign: 'center',
   },
-  recentSection: {
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.xl,
+  statValue: {
+    fontSize: 22,
+    fontWeight: '800',
+    color: colors.primary,
   },
-  recentHeader: {
+  actionsGrid: {
+    flexDirection: 'row',
+    gap: 12,
+    marginBottom: 30,
+  },
+  newCallBtn: {
+    flex: 1,
+    height: 60,
+    backgroundColor: colors.primary,
+    borderRadius: 20,
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 10,
+    shadowColor: colors.primary,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  newCallText: {
+    color: '#FFF',
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  sectionHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: spacing.md,
+    marginBottom: 16,
   },
-  recentTitle: {
-    fontSize: fontSize.lg,
+  sectionTitle: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  seeAll: {
+    fontSize: 14,
     fontWeight: '700',
-    color: colors.text,
-  },
-  viewAllText: {
-    fontSize: fontSize.sm,
-    fontWeight: '500',
     color: colors.primary,
   },
-  recentList: {
-    gap: spacing.sm,
+  activityList: {
+    gap: 12,
   },
-  recentCallCard: {
+  activityCard: {
+    backgroundColor: '#FFF',
+    borderRadius: 20,
+    padding: 16,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: `${colors.gray[100]}4D`,
     borderWidth: 1,
-    borderColor: `${colors.border}66`,
-    borderRadius: borderRadius.xl,
-    padding: spacing.md,
-    gap: spacing.md,
+    borderColor: '#F1F5F9',
   },
-  callAvatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: `${colors.border}80`,
+  activityIconContainer: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     justifyContent: 'center',
     alignItems: 'center',
+    marginRight: 16,
   },
-  callAvatarText: {
-    fontSize: fontSize.sm,
+  activityInfo: {
+    flex: 1,
+  },
+  activityTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  activitySubtitle: {
+    fontSize: 13,
+    color: '#64748B',
+    marginTop: 2,
     fontWeight: '500',
   },
-  callInfo: {
-    flex: 1,
-    gap: 2,
-  },
-  callNumber: {
-    fontSize: fontSize.sm,
+  activityTime: {
+    fontSize: 12,
     fontWeight: '600',
-    color: colors.text,
+    color: '#94A3B8',
   },
-  callMeta: {
-    fontSize: fontSize.xs,
-    color: colors.textMuted,
+  emptyActivity: {
+    alignItems: 'center',
+    paddingVertical: 40,
   },
-  callIconBadge: {
-    padding: spacing.sm,
-    borderRadius: borderRadius.full,
+  emptyText: {
+    color: '#94A3B8',
+    fontSize: 14,
   },
 });

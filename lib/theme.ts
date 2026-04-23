@@ -1,38 +1,50 @@
 export const colors = {
+  // Brand - Vibrant & Digital
   primary: '#00D47E',
-  primaryLight: '#E6FBF2',
-  primaryDark: '#00B36B',
-  background: '#F8FAFC',
+  primaryDark: '#00A862',
+  primarySoft: '#E8FDF5',
+
+  // Monochrome - Stark & Clean
+  background: '#FFFFFF',
   surface: '#FFFFFF',
-  surfaceSecondary: '#F1F5F9',
-  text: '#0F172A',
-  textSecondary: '#64748B',
-  textMuted: '#94A3B8',
-  border: '#E2E8F0',
-  borderLight: '#F1F5F9',
-  error: '#EF4444',
-  errorLight: '#FEE2E2',
-  success: '#00D47E',
-  successLight: '#E6FBF2',
-  warning: '#F59E0B',
-  warningLight: '#FEF3C7',
-  info: '#3B82F6',
-  infoLight: '#DBEAFE',
+  surfaceAlt: '#F7F7F7',
   white: '#FFFFFF',
-  black: '#000000',
+  black: '#111111',
+
+  // Text - High Contrast
+  text: '#111111',
+  textSecondary: '#666666',
+  textTeritary: '#999999',
+  textMuted: '#999999', // Backward compatibility
+  textInverse: '#FFFFFF',
+
+  // Status
+  error: '#FF3B30',
+  errorBackground: '#FFF2F2',
+  success: '#34C759',
+  warning: '#FFCC00',
+
+  // UI Elements
+  border: '#F0F0F0',
+  borderDark: '#E5E5E5',
+  borderLight: '#F7F7F7',
+  icon: '#111111',
+
+  // Grays for backward compatibility
   gray: {
-    50: '#F8FAFC',
-    100: '#F1F5F9',
-    200: '#E2E8F0',
-    300: '#CBD5E1',
-    400: '#94A3B8',
-    500: '#64748B',
-    600: '#475569',
-    700: '#334155',
-    800: '#1E293B',
-    900: '#0F172A',
+    50: '#F9FAFB',
+    100: '#F3F4F6',
+    200: '#E5E7EB',
+    300: '#D1D5DB',
+    400: '#9CA3AF',
+    500: '#6B7280',
+    600: '#4B5563',
+    700: '#374151',
+    800: '#1F2937',
+    900: '#111827',
   },
-  overlay: 'rgba(0, 0, 0, 0.5)',
+
+  transparent: 'transparent',
 };
 
 export const spacing = {
@@ -40,64 +52,73 @@ export const spacing = {
   sm: 8,
   md: 12,
   lg: 16,
-  xl: 20,
-  xxl: 24,
-  '2xl': 24,
-  '3xl': 32,
-  '4xl': 40,
-  '5xl': 48,
+  xl: 24,
+  xxl: 32,
+  '2xl': 32, // Compatibility
+  '3xl': 40,
+  '4xl': 64,
 };
 
 export const fontSize = {
-  xs: 11,
-  sm: 13,
-  base: 15,
-  md: 16,
-  lg: 18,
-  xl: 20,
-  '2xl': 24,
-  '3xl': 28,
-  '4xl': 32,
-};
-
-export const fontWeight = {
-  normal: '400' as const,
-  medium: '500' as const,
-  semibold: '600' as const,
-  bold: '700' as const,
+  xs: 12,
+  sm: 14,
+  base: 16,
+  md: 17,
+  lg: 20,
+  xl: 24,
+  '2xl': 34,
+  '3xl': 40,
+  '4xl': 60,
 };
 
 export const borderRadius = {
-  xs: 4,
-  sm: 6,
-  md: 8,
-  lg: 12,
-  xl: 16,
-  '2xl': 20,
-  '3xl': 24,
+  sm: 8,
+  md: 12,
+  lg: 16,
+  xl: 24,
+  '2xl': 32,
   full: 9999,
 };
 
 export const shadows = {
+  none: {
+    shadowColor: 'transparent',
+    elevation: 0,
+  },
+  soft: {
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.04,
+    shadowRadius: 12,
+    elevation: 2,
+  },
+  float: {
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.08,
+    shadowRadius: 24,
+    elevation: 8,
+  },
+  // Backward compatibility
   sm: {
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 2,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.03,
+    shadowRadius: 4,
     elevation: 1,
   },
   md: {
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.04,
+    shadowRadius: 12,
     elevation: 2,
   },
   lg: {
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 8,
-    elevation: 4,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.08,
+    shadowRadius: 24,
+    elevation: 8,
   },
 };

@@ -1,68 +1,34 @@
 import { getSupabaseClient } from './supabase';
 
-const TELNYX_TOKEN_URL = 'https://vgvsgoffbfqzgcecavfj.supabase.co/functions/v1/telnyx-generate-token';
+const TELNYX_TOKEN_URL = 'https://wofpxloehneavpoiqpal.supabase.co/functions/v1/telnyx-generate-token';
+
+// Fallback SIP credentials (used when Edge Function is unavailable)
+const FALLBACK_SIP_USERNAME = process.env.EXPO_PUBLIC_TELNYX_SIP_USERNAME || 'j72rhlxi';
+const FALLBACK_SIP_PASSWORD = process.env.EXPO_PUBLIC_TELNYX_SIP_PASSWORD || 'jrkjzjpvei';
 
 export interface TelnyxCredentials {
-  login: string;
-  password: string;
+  login?: string;
+  password?: string;
+  loginToken?: string;
   callerIdName?: string;
   callerIdNumber?: string;
 }
 
 export async function getTelnyxCredentials(): Promise<TelnyxCredentials | null> {
-  try {
-    const supabase = getSupabaseClient();
-    if (!supabase) {
-      console.error('Supabase client not available');
-      return null;
-    }
-    
-    const { data: { session } } = await supabase.auth.getSession();
-    
-    if (!session?.access_token) {
-      console.error('No auth session available for Telnyx credentials');
-      return null;
-    }
+  // Mobile always uses the connection-level SIP credentials (j72rhlxi).
+  // This is intentional: the telnyx-generate-token Edge Function creates per-session
+  // credentials for the desktop app and registers them in telnyx_webrtc_registrations.
+  // The mobile must use different (connection-level) credentials so the incoming call
+  // function can dial BOTH desktop (per-session from DB) and mobile (connection-level
+  // from TELNYX_SIP_USERNAME env var) simultaneously.
+  console.log('Using connection-level SIP credentials for mobile');
+  return getFallbackCredentials();
+}
 
-    const userId = session.user?.id;
-    if (!userId) {
-      console.error('No user ID available');
-      return null;
-    }
-
-    console.log('Fetching Telnyx credentials for user:', userId);
-    
-    const response = await fetch(TELNYX_TOKEN_URL, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${session.access_token}`,
-      },
-      body: JSON.stringify({ userId }),
-    });
-    
-    if (!response.ok) {
-      console.error('Failed to get Telnyx credentials:', response.status);
-      const errorText = await response.text();
-      console.error('Error response:', errorText);
-      return null;
-    }
-    
-    const data = await response.json();
-    console.log('Telnyx credentials response:', JSON.stringify(data));
-    
-    const credentials = {
-      login: data.sipUsername || data.sip_username || data.login,
-      password: data.sipPassword || data.sip_password || data.password,
-      callerIdName: data.callerIdName || data.caller_id_name,
-      callerIdNumber: data.callerIdNumber || data.caller_id_number,
-    };
-    
-    console.log('Parsed credentials - login:', credentials.login ? 'present' : 'missing', 'password:', credentials.password ? 'present' : 'missing');
-    
-    return credentials;
-  } catch (error) {
-    console.error('Error fetching Telnyx credentials:', error);
-    return null;
-  }
+function getFallbackCredentials(): TelnyxCredentials {
+  console.log('Using fallback SIP credentials');
+  return {
+    login: FALLBACK_SIP_USERNAME,
+    password: FALLBACK_SIP_PASSWORD,
+  };
 }

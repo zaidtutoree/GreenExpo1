@@ -37,3 +37,17 @@ yarn-error.*
 *.tsbuildinfo
 
 app-example
+
+# Secrets & credentials
+.env
+google-services.json
+
+# Claude / local config
+.claude/
+.config/
+.local/
+
+# Temp files
+supabase/.temp/
+expo_output.txt
+workspace/

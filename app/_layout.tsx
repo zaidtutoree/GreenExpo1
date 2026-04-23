@@ -1,6 +1,7 @@
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { AuthProvider, useAuth } from '../contexts/AuthContext';
 import { CallProvider } from '../contexts/CallContext';
+import IncomingCallModal from '../components/IncomingCallModal';
 import { useEffect } from 'react';
 
 function RootLayoutNav() {
@@ -22,17 +23,20 @@ function RootLayoutNav() {
   }, [isAuthenticated, isLoading, segments]);
 
   return (
-    <Stack screenOptions={{ headerShown: false }}>
-      <Stack.Screen name="index" />
-      <Stack.Screen name="(tabs)" />
-      <Stack.Screen 
-        name="call-screen" 
-        options={{ 
-          presentation: 'fullScreenModal',
-          animation: 'slide_from_bottom',
-        }} 
-      />
-    </Stack>
+    <>
+      <Stack screenOptions={{ headerShown: false }}>
+        <Stack.Screen name="index" />
+        <Stack.Screen name="(tabs)" />
+        <Stack.Screen
+          name="call-screen"
+          options={{
+            presentation: 'fullScreenModal',
+            animation: 'slide_from_bottom',
+          }}
+        />
+      </Stack>
+      <IncomingCallModal />
+    </>
   );
 }
 

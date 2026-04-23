@@ -1,0 +1,66 @@
+# dependencies
+node_modules/
+
+# Expo
+.expo/
+dist/
+web-build/
+expo-env.d.ts
+
+# Native
+ios/
+.kotlin/
+*.orig.*
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+
+# Metro
+.metro-health-check*
+
+# debug
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+
+# macOS
+.DS_Store
+*.pem
+
+# local env files
+.env*.local
+
+# typescript
+*.tsbuildinfo
+
+# Claude / editor artifacts
+.claude/
+.config/
+.local/
+workspace/
+
+# Large directories not needed for build
+greencallerexe/
+Logog/
+
+# JSON artifacts
+cc_app.json
+ip_conn.json
+ovp.json
+phone_check.json
+phone_full.json
+phone_update.json
+push_restore.json
+telnyx_conn.json
+texml.json
+texml2.json
+v1_conn.json
+voice_settings.json
+webhook_result.json
+
+# Other
+expo_output.txt
+app-example
+TESTING_GUIDE.md

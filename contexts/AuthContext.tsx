@@ -52,7 +52,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return;
       }
 
-      const { data: { session } } = await supabase.auth.getSession();
+      const { data: { session }, error } = await supabase.auth.getSession();
+      // Ignore "refresh token not found" on first launch - no stored session yet
+      if (error) {
+        if (!error.message?.toLowerCase().includes('refresh token')) {
+          console.error('Auth check failed:', error);
+        }
+        return;
+      }
       if (session?.user) {
         setUser({
           id: session.user.id,

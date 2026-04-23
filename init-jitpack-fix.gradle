@@ -1,0 +1,20 @@
+// Gradle init script: block jitpack from ALL repositories
+allprojects {
+    afterEvaluate {
+        repositories.removeAll { repo ->
+            repo instanceof MavenArtifactRepository && repo.url.toString().contains("jitpack")
+        }
+        buildscript.repositories.removeAll { repo ->
+            repo instanceof MavenArtifactRepository && repo.url.toString().contains("jitpack")
+        }
+    }
+}
+
+// Also intercept any future repository additions
+gradle.allprojects { project ->
+    project.afterEvaluate {
+        project.repositories.removeAll { repo ->
+            repo instanceof MavenArtifactRepository && repo.url.toString().contains("jitpack")
+        }
+    }
+}
